@@ -1,16 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { parse } from 'csv-parse/sync'
 import type { BaseDatos } from '../src/bd.js'
+import { contieneGluten } from './gluten.js'
 
 const leer = (archivo: string): Record<string, string>[] =>
   parse(readFileSync(new URL(`../../frontend/public/data/${archivo}`, import.meta.url)),
     { bom: true, columns: true, skip_empty_lines: true, trim: true })
 
-// Correcciones al archivo original. Las debe confirmar un nutriólogo.
-const CON_GLUTEN = new Set(['Cerveza', 'Cerveza light', 'Trigo germinado', 'Chocolate con galleta y caramelo'])
-// Depende de la marca o la preparación: queda como "no se sabe".
-const GLUTEN_DUDOSO = new Set(['Surimi', 'Surimi imitación camarón', 'Ostión empanizado', 'Obleas de cajeta',
-  'Salsa para pizza comercial', 'Salsa de soya', 'Salsa Inglesa'])
 // Su azúcar supera por mucho a sus carbohidratos: las columnas vienen recorridas.
 const AZUCAR_MAL_CAPTURADA = new Set(['Acelga cocida', 'Acelga cruda', 'Chícharo cocido', 'Chícharo crudo con vaina',
   'Chícharo en vaina cocido', 'Haba verde', 'Zanahoria baby (miniatura) cruda', 'Zanahoria picada cruda',
@@ -22,9 +18,7 @@ export function leerCatalogo() {
     const a: Record<string, string | boolean | null> = {}
     for (const [campo, valor] of Object.entries(fila)) a[campo] = valor === '' ? null : valor
     const nombre = fila.nombre!
-    a.contiene_gluten = CON_GLUTEN.has(nombre) ? true
-      : GLUTEN_DUDOSO.has(nombre) || !['TRUE', 'FALSE'].includes(fila.contiene_gluten!) ? null
-      : fila.contiene_gluten === 'TRUE'
+    a.contiene_gluten = contieneGluten(nombre, fila.grupo_id!)
     if (AZUCAR_MAL_CAPTURADA.has(nombre)) a.azucar_g = a.indice_glucemico = a.carga_glucemica = null
     return a
   })

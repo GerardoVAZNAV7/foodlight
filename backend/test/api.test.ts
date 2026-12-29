@@ -48,7 +48,12 @@ describe('catálogo', () => {
     const alimentos = (await bd.query<Alimento & { nombre: string }>('SELECT * FROM alimentos')).rows
     const color = (n: string, c: string) => clasificarAlimento(alimentos.find(a => a.nombre === n)!, [c], reglas).color
     expect(['Cerveza', 'Cerveza light', 'Trigo germinado'].map(n => color(n, 'celiaquía'))).toEqual(['rojo', 'rojo', 'rojo'])
-    expect(color('Salsa de soya', 'celiaquía')).toBe('sin_informacion')
+    for (const n of ['Arroz cocido', 'Papa cocida', 'Elote crudo', 'Tortilla de maíz', 'Manzana'])
+      expect(color(n, 'celiaquía'), n).toBe('verde')
+    for (const n of ['Pan blanco', 'Avena cocida', 'Tortilla de maíz y trigo', 'Tortilla de harina', 'Chocolate Kit Kat', 'Cacahuate japonés', 'Harina de trigo'])
+      expect(color(n, 'celiaquía'), n).toBe('rojo')
+    for (const n of ['Salsa de soya', 'Nugget de pollo', 'Salsa Bechamel', 'Papas fritas', 'Consomé de pollo en cubo', 'Paté', 'Calamar frito', 'Doritos Nacho'])
+      expect(color(n, 'celiaquía'), n).toBe('sin_informacion')
     expect(color('Zanahoria rallada cruda', 'diabetes_t2')).toBe('sin_informacion')
     const sinDatos = alimentos.filter(a => a.azucar_g === null && a.indice_glucemico === null)
     expect(sinDatos.length).toBeGreaterThan(600)
