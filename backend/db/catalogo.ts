@@ -4,7 +4,7 @@ import type { BaseDatos } from '../src/bd.js'
 import { contieneGluten } from './gluten.js'
 
 const leer = (archivo: string): Record<string, string>[] =>
-  parse(readFileSync(new URL(`../../frontend/public/data/${archivo}`, import.meta.url)),
+  parse(readFileSync(new URL(`./datos/${archivo}`, import.meta.url)),
     { bom: true, columns: true, skip_empty_lines: true, trim: true })
 
 // Su azúcar supera por mucho a sus carbohidratos: las columnas vienen recorridas.

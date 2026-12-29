@@ -1,104 +1,36 @@
 <template>
-  <div class="perfil-esp-page">
+  <div class="pag">
     <StatusToast :show="toast.show" :message="toast.message" :type="toast.type" />
-
-    <!-- Header -->
-    <div class="page-header">
-      <div class="avatar-xl">{{ initials }}</div>
-      <div class="header-info">
-        <h2>Mi perfil de especialista</h2>
-        <p>Esta información es visible para tus pacientes</p>
-      </div>
-    </div>
-
-    <div class="form-card card">
-      <h3 class="section-title"><span>👤</span> Información personal</h3>
-
-      <form @submit.prevent="guardar" novalidate>
-        <div class="form-grid">
-
-          <div class="field">
-            <label>Nombre(s)</label>
-            <input v-model="form.nombre" type="text" class="input"
-              :class="{ 'input-error': errors.nombre }"
-              placeholder="María" @blur="v('nombre')" />
-            <span v-if="errors.nombre" class="field-error">{{ errors.nombre }}</span>
-          </div>
-
-          <div class="field">
-            <label>Apellido(s)</label>
-            <input v-model="form.apellido" type="text" class="input"
-              placeholder="García López" />
-          </div>
-
-          <div class="field span-2">
-            <label>Especialidad / Profesión</label>
-            <input v-model="form.especialidad" type="text" class="input"
-              placeholder="Nutrióloga clínica, Médico internista…" />
-          </div>
-
-          <div class="field">
-            <label>Cédula profesional</label>
-            <input v-model="form.cedula" type="text" class="input"
-              placeholder="Ej. 12345678" />
-          </div>
-
-          <div class="field">
-            <label>Teléfono de contacto</label>
-            <input v-model="form.telefono" type="tel" class="input"
-              placeholder="+52 667 000 0000" />
-          </div>
-
-          <div class="field span-2">
-            <label>Institución / Consultorio</label>
-            <input v-model="form.institucion" type="text" class="input"
-              placeholder="Hospital General, Clínica Santa Fe…" />
-          </div>
-
-          <div class="field span-2">
-            <label>Descripción / Presentación</label>
-            <textarea v-model="form.descripcion" class="input textarea"
-              placeholder="Cuéntale a tus pacientes sobre ti, tu experiencia y tu enfoque de atención…"
-              rows="4"></textarea>
-            <span class="char-count">{{ form.descripcion.length }} / 500</span>
-          </div>
+    <div class="col g4"><h1>Mi perfil</h1><p class="mut">Tus pacientes ven estos datos</p></div>
+    <div class="dos">
+      <form class="pn" novalidate @submit.prevent="guardar">
+        <div class="campos">
+          <div class="field"><label for="en">Nombre</label><input id="en" v-model="form.nombre" class="inp" :class="{ mal: errors.nombre }" @blur="v('nombre')" /><span v-if="errors.nombre" class="hp errt">{{ errors.nombre }}</span></div>
+          <div class="field"><label for="ea">Apellidos</label><input id="ea" v-model="form.apellido" class="inp" /></div>
+          <div class="field todo"><label for="ee">Especialidad</label><input id="ee" v-model="form.especialidad" class="inp" placeholder="Nutrición clínica" /></div>
+          <div class="field"><label for="ec">Cédula profesional</label><input id="ec" v-model="form.cedula" class="inp" /></div>
+          <div class="field"><label for="et">Teléfono</label><input id="et" v-model="form.telefono" type="tel" class="inp" /></div>
+          <div class="field todo"><label for="ei">Institución o consultorio</label><input id="ei" v-model="form.institucion" class="inp" /></div>
+          <div class="field todo"><label for="ed">Presentación</label><textarea id="ed" v-model="form.descripcion" class="inp" rows="4" maxlength="500"></textarea><span class="hp">{{ form.descripcion.length }} de 500 caracteres</span></div>
         </div>
-
-        <div v-if="isDirty" class="unsaved-bar">
-          💡 Tienes cambios sin guardar
-        </div>
-
-        <button type="submit" class="btn btn-primary btn-full" :disabled="saving">
-          <span v-if="saving" class="spinner-sm"></span>
-          {{ saving ? 'Guardando...' : '💾 Guardar perfil' }}
-        </button>
+        <div class="row g16 end wrap"><span v-if="isDirty" class="mut" role="status">Tienes cambios sin guardar</span><button type="submit" class="bt pri" :disabled="saving"><Icono v-if="saving" n="loader-circle" class="girar" />{{ saving ? 'Guardando...' : 'Guardar perfil' }}</button></div>
       </form>
-    </div>
-
-    <!-- Card info de cuenta (solo lectura) -->
-    <div class="info-card card">
-      <h3 class="section-title"><span>🔐</span> Cuenta</h3>
-      <div class="info-row">
-        <span class="info-label">Correo electrónico</span>
-        <span class="info-value">{{ store.authUser?.email }}</span>
-      </div>
-      <div class="info-row">
-        <span class="info-label">Rol</span>
-        <span class="info-value esp-role-badge">👨‍🔬 Especialista</span>
-      </div>
-      <div class="info-row">
-        <span class="info-label">Pacientes asignados</span>
-        <span class="info-value">{{ totalPacientes }}</span>
-      </div>
+      <section class="pn">
+        <h2>Cuenta</h2>
+        <div class="col g4"><span class="s mut">Correo</span><b class="correo">{{ store.authUser?.email }}</b></div>
+        <div class="col g4"><span class="s mut">Tipo de cuenta</span><b>Especialista</b></div>
+        <div class="col g4"><span class="s mut">Pacientes asignados</span><b>{{ totalPacientes }}</b></div>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, watch, nextTick, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
 import { supabase } from '@/services/supabase'
 import StatusToast from '@/components/StatusToast.vue'
+import Icono from '@/components/Icono.vue'
 
 const store = useUserStore()
 
@@ -118,11 +50,6 @@ const form = reactive({
 })
 
 const errors = reactive({ nombre: '' })
-
-const initials = computed(() => {
-  const n = (form.nombre || store.authUser?.email || '?')
-  return n.charAt(0).toUpperCase()
-})
 
 function v(field) {
   if (field === 'nombre') errors.nombre = !form.nombre.trim() ? 'El nombre es requerido.' : ''
@@ -171,7 +98,7 @@ async function cargarPerfil() {
     totalPacientes.value = 0
   }
 
-  isDirty.value = false
+  nextTick(() => { isDirty.value = false })
 }
 
 async function guardar() {
@@ -220,7 +147,7 @@ async function guardar() {
     // Actualizar store
     if (store.profile) store.profile.nombre = form.nombre.trim()
     isDirty.value = false
-    showToast('Perfil guardado correctamente ✅', 'success')
+    showToast('Perfil guardado', 'success')
   } catch (e) {
     showToast('Error: ' + e.message, 'error')
   } finally {
@@ -233,55 +160,4 @@ watch(form, () => { isDirty.value = true }, { deep: true })
 onMounted(cargarPerfil)
 </script>
 
-<style scoped>
-.perfil-esp-page { padding: 24px; display: flex; flex-direction: column; gap: 20px; max-width: 720px; }
-
-.page-header { display: flex; align-items: center; gap: 18px; }
-.avatar-xl {
-  width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--green), var(--blue));
-  color: white; font-size: 28px; font-weight: 700;
-  display: flex; align-items: center; justify-content: center;
-}
-.header-info h2 { font-size: 22px; font-weight: 800; color: var(--text-primary); }
-.header-info p  { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
-
-.form-card { display: flex; flex-direction: column; gap: 20px; }
-.section-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
-
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.span-2 { grid-column: 1 / -1; }
-.textarea { resize: vertical; min-height: 100px; font-family: var(--font); }
-.char-count { font-size: 11px; color: var(--text-muted); text-align: right; margin-top: 2px; }
-
-.unsaved-bar {
-  background: var(--yellow-light); border: 1px solid var(--yellow);
-  border-radius: var(--radius-sm); padding: 10px 14px;
-  font-size: 13px; color: #7A5800; font-weight: 500;
-}
-
-.info-card { display: flex; flex-direction: column; gap: 12px; }
-.info-row {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 0; border-bottom: 1px solid var(--border-light);
-}
-.info-row:last-child { border-bottom: none; }
-.info-label { font-size: 13px; color: var(--text-muted); font-weight: 600; }
-.info-value { font-size: 13px; color: var(--text-primary); font-weight: 600; }
-.esp-role-badge {
-  background: linear-gradient(135deg, var(--green-light), var(--blue-light));
-  color: var(--green-dark); padding: 4px 12px; border-radius: 99px; font-size: 12px;
-}
-
-.spinner-sm {
-  width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4);
-  border-top-color: white; border-radius: 50%; animation: spin .7s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-@media (max-width: 600px) {
-  .perfil-esp-page { padding: 16px; }
-  .form-grid { grid-template-columns: 1fr; }
-  .span-2 { grid-column: 1; }
-}
-</style>
+<style scoped>.correo { overflow-wrap: anywhere; }</style>

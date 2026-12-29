@@ -1,48 +1,31 @@
 <template>
-  <transition name="toast">
-    <div v-if="visible" class="toast" :class="`toast-${type}`" role="status" aria-live="polite">
-      <span class="toast-icon">{{ icons[type] }}</span>
-      <span>{{ message }}</span>
-    </div>
-  </transition>
+  <Teleport to="body">
+    <transition name="toast">
+      <div v-if="visible" class="toast" :class="type" :role="type === 'error' ? 'alert' : 'status'">
+        <Icono :n="icons[type]" :class="{ girar: type === 'loading' }" /><span>{{ message }}</span>
+      </div>
+    </transition>
+  </Teleport>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
+import Icono from './Icono.vue'
 const props = defineProps({ message: String, type: { type: String, default: 'success' }, show: Boolean })
-const icons = { success: '✅', error: '❌', info: 'ℹ️', warning: '⚠️', loading: '⏳' }
+const icons = { success: 'circle-check', error: 'circle-x', info: 'info', warning: 'triangle-alert', loading: 'loader-circle' }
 const visible = ref(false)
 let timer = null
 watch(() => props.show, (v) => {
-  if (v) {
-    visible.value = true
-    clearTimeout(timer)
-    if (props.type !== 'loading') timer = setTimeout(() => visible.value = false, 3000)
-  } else {
-    visible.value = false
-  }
+  clearTimeout(timer)
+  visible.value = v
+  if (v && props.type !== 'loading') timer = setTimeout(() => { visible.value = false }, 3500)
 }, { immediate: true })
+onUnmounted(() => clearTimeout(timer))
 </script>
 
 <style scoped>
-.toast {
-  position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
-  z-index: 9999;
-  display: flex; align-items: center; gap: 10px;
-  padding: 14px 20px;
-  border-radius: var(--radius-md);
-  font-size: 14px; font-weight: 600;
-  box-shadow: var(--shadow-lg);
-  white-space: nowrap;
-  max-width: 360px;
-}
-.toast-success { background: var(--green); color: white; }
-.toast-error { background: var(--red); color: white; }
-.toast-info { background: var(--blue); color: white; }
-.toast-warning { background: var(--yellow); color: white; }
-.toast-loading { background: var(--gray-800); color: white; }
-
-.toast-enter-active, .toast-leave-active { transition: all .3s cubic-bezier(.34,1.56,.64,1); }
-.toast-enter-from { opacity: 0; transform: translateX(-50%) translateY(-16px); }
-.toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+.toast { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 10px; font-weight: 600; box-shadow: 0 8px 28px rgba(18, 22, 43, .28); width: max-content; max-width: min(460px, calc(100vw - 32px)); background: #1B2140; color: #fff; }
+.success { background: #1E5C37; } .error { background: #97231A; } .warning { background: #FDF1D3; color: #6B4700; }
+.toast-enter-active, .toast-leave-active { transition: opacity .2s, transform .2s; }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(-10px); }
 </style>

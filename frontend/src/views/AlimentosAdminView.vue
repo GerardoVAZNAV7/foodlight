@@ -1,197 +1,67 @@
 <template>
-  <div class="alimentos-page">
+  <div class="pag">
     <StatusToast :show="toast.show" :message="toast.message" :type="toast.type" />
+    <div class="cab"><div class="col g4"><h1>Alimentos</h1><p v-if="!loading" class="mut">{{ num(alimentosFiltrados.length) }} de {{ num(alimentos.length) }} alimentos</p></div><button type="button" class="bt pri" @click="abrirModal()"><Icono n="plus" />Nuevo alimento</button></div>
+    <div class="filtros"><Buscador v-model="busqueda" texto="Buscar alimento" /><select v-model="grupoFiltro" class="inp" aria-label="Grupo"><option value="">Todos los grupos</option><option v-for="g in grupos" :key="g.id" :value="g.id">{{ g.nombre }}</option></select></div>
 
-    <div class="page-header">
-      <div>
-        <h2>🍎 Catálogo de Alimentos</h2>
-        <p>Agrega, edita o elimina alimentos del catálogo global</p>
-      </div>
-      <button class="btn btn-primary" @click="abrirModal()">+ Nuevo alimento</button>
-    </div>
-
-    <!-- Búsqueda y filtro por grupo -->
-    <div class="filters-row">
-      <input v-model="busqueda" type="search" class="input" placeholder="🔍 Buscar alimento…" />
-      <select v-model="grupoFiltro" class="input select-sm">
-        <option value="">Todos los grupos</option>
-        <option v-for="g in grupos" :key="g.id" :value="g.id">{{ g.nombre }}</option>
-      </select>
-    </div>
-
-    <!-- Estado de carga -->
-    <div v-if="loading" class="loading-card card">
-      <div class="spinner-lg"></div><p>Cargando alimentos...</p>
-    </div>
-
-    <!-- Tabla de alimentos -->
-    <div v-else class="tabla-wrap card">
-      <table class="tabla">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>Grupo</th>
-            <th>kcal</th>
-            <th>Sodio mg</th>
-            <th>IG</th>
-            <th>Gluten</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="a in alimentosFiltrados" :key="a.id">
-            <td class="td-nombre">{{ a.nombre }}</td>
-            <td class="td-grupo">{{ a.grupo_nombre }}</td>
-            <td>{{ a.energia_kcal }}</td>
-            <td>{{ a.sodio_mg ?? '—' }}</td>
-            <td>{{ a.indice_glucemico ?? '—' }}</td>
-            <td>
-              <span :class="a.contiene_gluten ? 'badge-red' : 'badge-green'">
-                {{ a.contiene_gluten ? 'Sí' : 'No' }}
-              </span>
-            </td>
-            <td class="td-actions">
-              <button class="icon-btn" @click="abrirModal(a)" title="Editar">✏️</button>
-              <button class="icon-btn danger" @click="eliminar(a)" title="Eliminar">🗑️</button>
-            </td>
-          </tr>
-          <tr v-if="!alimentosFiltrados.length">
-            <td colspan="7" class="td-empty">Sin alimentos con ese criterio</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <!-- ══ MODAL NUEVO / EDITAR ALIMENTO ══ -->
-    <transition name="modal">
-      <div v-if="modal.open" class="modal-overlay" @click.self="cerrarModal">
-        <div class="modal-card">
-          <div class="modal-head">
-            <h3>{{ modal.editando ? 'Editar alimento' : 'Nuevo alimento' }}</h3>
-            <button class="modal-close" @click="cerrarModal">✕</button>
-          </div>
-
-          <div class="form-scroll">
-            <div class="form-grid">
-              <div class="field span-2">
-                <label>Nombre *</label>
-                <input v-model="form.nombre" type="text" class="input" placeholder="Ej. Manzana roja" />
-              </div>
-
-              <div class="field span-2">
-                <label>Grupo alimenticio *</label>
-                <select v-model="form.grupo_id" class="input">
-                  <option value="">Seleccionar grupo</option>
-                  <option v-for="g in grupos" :key="g.id" :value="g.id">{{ g.nombre }}</option>
-                </select>
-              </div>
-
-              <div class="field">
-                <label>Cantidad sugerida</label>
-                <input v-model="form.cantidad_sugerida" type="text" class="input" placeholder="1 pieza" />
-              </div>
-              <div class="field">
-                <label>Unidad</label>
-                <input v-model="form.unidad" type="text" class="input" placeholder="pieza, g, ml…" />
-              </div>
-
-              <div class="field">
-                <label>Peso bruto (g)</label>
-                <input v-model.number="form.peso_bruto_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Peso neto (g)</label>
-                <input v-model.number="form.peso_neto_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-
-              <div class="nutrient-section span-2">
-                <p class="nutrient-title">⚡ Macronutrientes (por porción)</p>
-              </div>
-
-              <div class="field">
-                <label>Energía (kcal)</label>
-                <input v-model.number="form.energia_kcal" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Proteína (g)</label>
-                <input v-model.number="form.proteina_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Lípidos (g)</label>
-                <input v-model.number="form.lipidos_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Hidratos de carbono (g)</label>
-                <input v-model.number="form.hidratos_carbono_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Azúcar (g)</label>
-                <input v-model.number="form.azucar_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Fibra (g)</label>
-                <input v-model.number="form.fibra_g" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Sodio (mg)</label>
-                <input v-model.number="form.sodio_mg" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Colesterol (mg)</label>
-                <input v-model.number="form.colesterol_mg" type="number" class="input" min="0" step="0.1" />
-              </div>
-              <div class="field">
-                <label>Índice glucémico</label>
-                <input v-model.number="form.indice_glucemico" type="number" class="input" min="0" max="100" step="1" />
-              </div>
-              <div class="field">
-                <label>Carga glucémica</label>
-                <input v-model.number="form.carga_glucemica" type="number" class="input" min="0" step="0.1" />
-              </div>
-
-              <div class="field span-2 gluten-field">
-                <label class="gluten-label">
-                  <input type="checkbox" v-model="form.contiene_gluten" />
-                  <span>🌾 Contiene gluten</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button class="btn btn-secondary" @click="cerrarModal">Cancelar</button>
-            <button class="btn btn-primary" :disabled="guardando" @click="guardar">
-              <span v-if="guardando" class="spinner-sm"></span>
-              {{ guardando ? 'Guardando...' : modal.editando ? 'Actualizar' : 'Crear alimento' }}
-            </button>
-          </div>
+    <Vacio v-if="loading" cargando>Cargando alimentos...</Vacio>
+    <Vacio v-else-if="!alimentosFiltrados.length" icono="search-x" titulo="Sin resultados">Prueba con otro nombre o grupo.</Vacio>
+    <template v-else>
+      <div class="pn np">
+        <div class="li th fila solo-pc"><span>Alimento</span><span>Energía</span><span>Sodio</span><span>Índice glucémico</span><span>Gluten</span><span></span></div>
+        <div v-for="a in enPagina" :key="a.id" class="li fila">
+          <span class="col nom"><b>{{ a.nombre }}</b><span class="s mut">{{ a.grupo_nombre }}</span></span>
+          <span>{{ num(a.energia_kcal) }} kcal</span>
+          <span><span class="mut solo-mv ro">Sodio</span>{{ a.sodio_mg == null ? '—' : num(a.sodio_mg) + ' mg' }}</span>
+          <span><span class="mut solo-mv ro">IG</span>{{ num(a.indice_glucemico) }}</span>
+          <span class="glu"><span v-if="a.contiene_gluten" class="row g6"><Icono n="wheat" :s="18" class="bc" />Con gluten</span><span v-else class="mut">{{ a.contiene_gluten === null ? 'Sin información' : 'Sin gluten' }}</span></span>
+          <span class="row acc"><button type="button" class="ib" :aria-label="'Editar ' + a.nombre" @click="abrirModal(a)"><Icono n="pencil" /></button><button type="button" class="ib dan" :aria-label="'Eliminar ' + a.nombre" @click="confirmDelete = a"><Icono n="trash-2" /></button></span>
         </div>
       </div>
-    </transition>
+      <nav v-if="paginas > 1" class="row g16 cen" aria-label="Páginas"><button type="button" class="ib marco" aria-label="Página anterior" :disabled="pagina === 1" @click="pagina--"><Icono n="chevron-left" /></button><span>Página {{ pagina }} de {{ paginas }}</span><button type="button" class="ib marco" aria-label="Página siguiente" :disabled="pagina === paginas" @click="pagina++"><Icono n="chevron-right" /></button></nav>
+    </template>
 
-    <!-- Modal confirmar eliminación -->
-    <transition name="modal">
-      <div v-if="confirmDelete" class="modal-overlay" @click.self="confirmDelete = null">
-        <div class="modal-card modal-sm">
-          <h3>¿Eliminar alimento?</h3>
-          <p>Esto eliminará <strong>{{ confirmDelete.nombre }}</strong> del catálogo. Esta acción no se puede deshacer.</p>
-          <div class="confirm-btns">
-            <button class="btn btn-secondary" @click="confirmDelete = null">Cancelar</button>
-            <button class="btn btn-danger" :disabled="eliminando" @click="confirmarEliminar">
-              <span v-if="eliminando" class="spinner-sm"></span>
-              Eliminar
-            </button>
-          </div>
+    <Hoja :abierta="modal.open" :titulo="modal.editando ? 'Editar alimento' : 'Nuevo alimento'" @cerrar="cerrarModal">
+      <form class="col g20" @submit.prevent="guardar">
+        <div class="campos">
+          <div class="field todo"><label for="an">Nombre</label><input id="an" v-model="form.nombre" class="inp" required /></div>
+          <div class="field todo"><label for="ag">Grupo</label><select id="ag" v-model="form.grupo_id" class="inp" required><option value="" disabled>Seleccionar</option><option v-for="g in grupos" :key="g.id" :value="g.id">{{ g.nombre }}</option></select></div>
+          <div class="field"><label for="ac">Porción sugerida</label><input id="ac" v-model="form.cantidad_sugerida" class="inp" placeholder="1/2" /></div>
+          <div class="field"><label for="au">Unidad</label><input id="au" v-model="form.unidad" class="inp" placeholder="taza" /></div>
         </div>
-      </div>
-    </transition>
+        <h3>Contenido por porción</h3>
+        <div class="campos"><div v-for="c in CAMPOS" :key="c.k" class="field"><label :for="c.k">{{ c.t }}</label><input :id="c.k" v-model.number="form[c.k]" type="number" min="0" step="any" class="inp" /></div></div>
+        <Opcion v-model="form.contiene_gluten" icono="wheat">Contiene gluten</Opcion>
+        <div class="row g12 end"><button type="button" class="bt sec" @click="cerrarModal">Cancelar</button><button type="submit" class="bt pri" :disabled="guardando"><Icono v-if="guardando" n="loader-circle" class="girar" />{{ guardando ? 'Guardando...' : modal.editando ? 'Guardar cambios' : 'Crear alimento' }}</button></div>
+      </form>
+    </Hoja>
+    <Confirmar :abierta="!!confirmDelete" titulo="Eliminar alimento" :ocupado="eliminando" @cerrar="confirmDelete = null" @aceptar="confirmarEliminar">Se eliminará <b>{{ confirmDelete?.nombre }}</b> del catálogo. No se puede deshacer.</Confirmar>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { supabase } from '@/services/supabase'
+import { useFoodData } from '@/composables/useFoodData'
+import { num } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
+import Icono from '@/components/Icono.vue'
+import Hoja from '@/components/Hoja.vue'
+import Vacio from '@/components/Vacio.vue'
+import Opcion from '@/components/Opcion.vue'
+import Buscador from '@/components/Buscador.vue'
+import Confirmar from '@/components/Confirmar.vue'
+
+const { getAlimentos } = useFoodData()
+
+const CAMPOS = [
+  { k: 'peso_bruto_g', t: 'Peso bruto (g)' }, { k: 'peso_neto_g', t: 'Peso neto (g)' },
+  { k: 'energia_kcal', t: 'Energía (kcal)' }, { k: 'proteina_g', t: 'Proteína (g)' },
+  { k: 'lipidos_g', t: 'Grasas (g)' }, { k: 'hidratos_carbono_g', t: 'Carbohidratos (g)' },
+  { k: 'azucar_g', t: 'Azúcar (g)' }, { k: 'fibra_g', t: 'Fibra (g)' },
+  { k: 'sodio_mg', t: 'Sodio (mg)' }, { k: 'colesterol_mg', t: 'Colesterol (mg)' },
+  { k: 'indice_glucemico', t: 'Índice glucémico' }, { k: 'carga_glucemica', t: 'Carga glucémica' },
+]
 
 const toast = reactive({ show: false, message: '', type: 'success' })
 const loading   = ref(false)
@@ -229,15 +99,26 @@ const alimentosFiltrados = computed(() => {
   return arr
 })
 
+const POR_PAGINA = 25
+const pagina = ref(1)
+const paginas = computed(() => Math.ceil(alimentosFiltrados.value.length / POR_PAGINA))
+const enPagina = computed(() => alimentosFiltrados.value.slice((pagina.value - 1) * POR_PAGINA, pagina.value * POR_PAGINA))
+watch([busqueda, grupoFiltro], () => { pagina.value = 1 })
+
 async function cargar() {
   loading.value = true
-  const [{ data: als }, { data: grps }] = await Promise.all([
-    supabase.from('alimentos').select('*, grupos_alimentos(nombre)').order('nombre'),
-    supabase.from('grupos_alimentos').select('*').order('nombre'),
-  ])
-  alimentos.value = (als || []).map(a => ({ ...a, grupo_nombre: a.grupos_alimentos?.nombre || '—' }))
-  grupos.value = grps || []
-  loading.value = false
+  try {
+    const [als, { data: grps }] = await Promise.all([
+      getAlimentos(true),
+      supabase.from('grupos_alimentos').select('*').order('nombre'),
+    ])
+    alimentos.value = als
+    grupos.value = grps || []
+  } catch (e) {
+    showToast('No se pudieron cargar los alimentos: ' + e.message, 'error')
+  } finally {
+    loading.value = false
+  }
 }
 
 function abrirModal(alimento = null) {
@@ -281,6 +162,7 @@ async function guardar() {
   showToast('Guardando...', 'loading')
   try {
     const payload = { ...form, nombre: form.nombre.trim() }
+    for (const { k } of CAMPOS) if (payload[k] === '') payload[k] = null
     let error
     if (modal.editando) {
       ;({ error } = await supabase.from('alimentos').update(payload).eq('id', modal.id))
@@ -288,7 +170,7 @@ async function guardar() {
       ;({ error } = await supabase.from('alimentos').insert(payload))
     }
     if (error) throw error
-    showToast(modal.editando ? 'Alimento actualizado ✅' : 'Alimento creado ✅', 'success')
+    showToast(modal.editando ? 'Alimento actualizado' : 'Alimento creado', 'success')
     cerrarModal()
     cargar()
   } catch (e) {
@@ -297,8 +179,6 @@ async function guardar() {
     guardando.value = false
   }
 }
-
-function eliminar(a) { confirmDelete.value = a }
 
 async function confirmarEliminar() {
   if (!confirmDelete.value) return
@@ -320,78 +200,7 @@ onMounted(cargar)
 </script>
 
 <style scoped>
-.alimentos-page { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.page-header h2 { font-size: 22px; font-weight: 800; }
-.page-header p  { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
-
-.filters-row { display: flex; gap: 10px; }
-.filters-row .input { flex: 1; }
-.select-sm { flex: 0 0 180px; font-size: 13px; }
-
-.loading-card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px; }
-.spinner-lg { width: 40px; height: 40px; border: 4px solid var(--gray-200); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.tabla-wrap { padding: 0; overflow-x: auto; }
-.tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
-.tabla thead th { background: var(--bg-elevated); padding: 12px 14px; text-align: left; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); border-bottom: 2px solid var(--border-color); white-space: nowrap; }
-.tabla tbody tr { border-bottom: 1px solid var(--border-light); transition: background .1s; }
-.tabla tbody tr:hover { background: var(--bg-elevated); }
-.tabla tbody td { padding: 11px 14px; color: var(--text-primary); }
-.td-nombre { font-weight: 600; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-grupo { color: var(--text-muted); max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-actions { display: flex; gap: 6px; justify-content: flex-end; }
-.td-empty { text-align: center; padding: 32px; color: var(--text-muted); font-style: italic; }
-
-.icon-btn { background: none; border: 1px solid var(--border-color); padding: 5px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; transition: all .15s; }
-.icon-btn:hover { background: var(--bg-elevated); }
-.icon-btn.danger:hover { background: var(--red-light); border-color: var(--red); }
-
-.badge-green { background: var(--green-light); color: var(--green-dark); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
-.badge-red   { background: var(--red-light);   color: var(--red);        font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
-
-/* Modal */
-.modal-overlay { position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,.5); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; }
-.modal-card { width: 100%; max-width: 560px; background: var(--bg-surface); border-radius: 24px 24px 0 0; display: flex; flex-direction: column; max-height: 92vh; }
-.modal-sm { max-width: 400px; padding: 24px; gap: 16px; border-radius: 24px 24px 0 0; }
-.modal-sm h3 { font-size: 18px; font-weight: 700; }
-.modal-sm p { font-size: 14px; color: var(--text-secondary); }
-
-.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 0; }
-.modal-head h3 { font-size: 18px; font-weight: 700; }
-.modal-close { background: var(--bg-elevated); border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; }
-
-.form-scroll { overflow-y: auto; flex: 1; padding: 16px 20px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.span-2 { grid-column: 1 / -1; }
-
-.nutrient-section { background: var(--bg-elevated); border-radius: var(--radius-sm); padding: 10px 12px; margin: 4px 0; }
-.nutrient-title { font-size: 13px; font-weight: 700; color: var(--text-secondary); }
-
-.gluten-field { margin-top: 4px; }
-.gluten-label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
-.gluten-label input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
-
-.modal-footer { display: flex; gap: 10px; padding: 14px 20px 20px; border-top: 1px solid var(--border-light); }
-.modal-footer .btn { flex: 1; }
-
-.confirm-btns { display: flex; gap: 10px; margin-top: 4px; }
-.confirm-btns .btn { flex: 1; }
-
-.btn-danger { background: var(--red); color: white; border: none; }
-.btn-danger:hover { background: #d93749; }
-
-.spinner-sm { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: white; border-radius: 50%; animation: spin .7s linear infinite; }
-
-.modal-enter-active, .modal-leave-active { transition: opacity .3s; }
-.modal-enter-from, .modal-leave-to { opacity: 0; }
-
-@media (max-width: 600px) {
-  .filters-row { flex-direction: column; }
-  .select-sm { flex: unset; }
-  .form-grid { grid-template-columns: 1fr; }
-  .span-2 { grid-column: 1; }
-}
+.fila { display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px 130px 140px 88px; gap: 16px; }
+@media (max-width: 1099px) and (min-width: 900px) { .fila { grid-template-columns: minmax(0, 1fr) 90px 90px 70px 120px 88px; gap: 12px; } }
+@media (max-width: 899px) { .fila { grid-template-columns: auto auto 1fr 88px; gap: 6px 16px; font-size: 15px; } .nom { grid-column: 1 / 4; } .acc { grid-column: 4; grid-row: 1; } .glu { grid-column: 1 / -1; } .ro { display: inline !important; margin-right: 6px; } }
 </style>

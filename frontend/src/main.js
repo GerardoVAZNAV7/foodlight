@@ -2,16 +2,11 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
-import './assets/global.css'
-import './assets/dark-mode-patch.css'   
-
-
-const app = createApp(App)
-const pinia = createPinia()
-app.use(pinia)
-app.use(router)
-
-// Inicializar sesión de Supabase antes de montar
 import { useUserStore } from '@/stores/userStore'
-const store = useUserStore()
-store.init().then(() => app.mount('#app'))
+import './assets/global.css'
+import './assets/semaforo-original.css'
+
+const app = createApp(App).use(createPinia()).use(router)
+
+// La sesión se carga antes de mostrar la app
+useUserStore().init().finally(() => app.mount('#app'))

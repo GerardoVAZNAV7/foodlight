@@ -156,8 +156,8 @@ export const useUserStore = defineStore('user', () => {
         talla_cm:         data.estatura,
         actividad:        parseFloat(data.actividad) || 1.375,
         fecha_nacimiento: data.fecha_nacimiento,
-        // Permitir actualizar el especialista asignado desde el perfil
-        especialista_id:  data.especialista_id ?? null,
+        // Sin este dato se conserva el especialista ya asignado
+        ...(data.especialista_id !== undefined && { especialista_id: data.especialista_id || null }),
         updated_at:       new Date().toISOString(),
       })
     if (pErr) throw new Error(pErr.message)

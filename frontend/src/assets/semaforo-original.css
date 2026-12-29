@@ -1,0 +1,58 @@
+/* La pantalla del semáforo conserva su aspecto original: sus colores, la letra Inter
+   y los botones, campos y tarjetas que tenía en la primera versión de la app. */
+.semaforo-page {
+  --green: #00C896; --green-light: #E6FAF5; --green-dark: #00A67E;
+  --yellow: #FFB800; --yellow-light: #FFF8E1; --red: #FF4757; --red-light: #FFF0F1; --blue: #4361EE;
+  --gray-50: #F8FAFC; --gray-100: #F1F5F9; --gray-200: #E2E8F0; --gray-400: #94A3B8; --gray-500: #64748B; --gray-600: #475569; --gray-700: #334155;
+  --bg-surface: #FFFFFF; --bg-elevated: #FFFFFF; --border-color: #E2E8F0;
+  --text-primary: #1E293B; --text-secondary: #475569; --text-muted: #94A3B8;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.08); --shadow-md: 0 4px 16px rgba(0,0,0,.10); --shadow-lg: 0 8px 32px rgba(0,0,0,.12);
+  --radius-sm: 8px; --radius-md: 14px; --radius-lg: 20px;
+  font-family: 'Inter', system-ui, sans-serif; font-size: 16px; line-height: normal; color: var(--text-primary);
+  background: #F8FAFC; min-height: 100%;
+}
+[data-theme="dark"] .semaforo-page {
+  --gray-50: #0F172A; --gray-100: #1E293B; --gray-200: #2D3748; --gray-400: #64748B; --gray-500: #8899A6; --gray-600: #A0AEC0; --gray-700: #CBD5E1;
+  --green-light: #0A2E22; --green-dark: #00E5AE; --yellow-light: #2A2000; --red-light: #2A0A0E;
+  --bg-surface: #1E293B; --bg-elevated: #253346; --border-color: #2D3748;
+  --text-primary: #F1F5F9; --text-secondary: #A0AEC0; --text-muted: #64748B;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.4); --shadow-md: 0 4px 16px rgba(0,0,0,.5); --shadow-lg: 0 8px 32px rgba(0,0,0,.6);
+  background: #0F172A;
+}
+.semaforo-page h2, .semaforo-page h3 { line-height: normal; letter-spacing: normal; }
+.semaforo-page strong { font-weight: bold; }
+.semaforo-page .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 24px; border: none; border-radius: var(--radius-md);
+  font-size: 15px; font-weight: 600; cursor: pointer; transition: all .2s ease; white-space: nowrap;
+}
+.semaforo-page .btn-primary { background: var(--green); color: white; }
+.semaforo-page .btn-primary:hover { background: var(--green-dark); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,200,150,.3); }
+.semaforo-page .btn-secondary { background: var(--gray-100); color: var(--gray-700); }
+.semaforo-page .btn-secondary:hover { background: var(--gray-200); }
+.semaforo-page .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.semaforo-page .input {
+  padding: 13px 16px; border: 2px solid var(--border-color); border-radius: var(--radius-sm);
+  font-size: 15px; color: var(--text-primary); background: var(--bg-surface);
+  transition: border-color .2s, box-shadow .2s, background .3s; outline: none;
+}
+.semaforo-page .input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(0,200,150,.15); }
+.semaforo-page .input::placeholder { color: var(--text-muted); }
+.semaforo-page .card { background: var(--bg-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: 24px; }
+
+/* Iconos en el lugar de los emojis */
+.semaforo-page .busca { flex: 1; position: relative; display: flex; align-items: center; }
+.semaforo-page .busca > .ic { position: absolute; left: 14px; color: var(--text-muted); pointer-events: none; }
+.semaforo-page .busca > .input { width: 100%; padding-left: 40px; }
+.semaforo-page .cond-chip, .semaforo-page .modal-status, .semaforo-page .gluten-warn, .semaforo-page .modal-serving > span { display: inline-flex; align-items: center; gap: 6px; }
+.semaforo-page .modal-close { display: inline-flex; align-items: center; justify-content: center; }
+.semaforo-page .empty-state .ic { display: block; margin: 0 auto 8px; }
+
+[data-theme="dark"] .semaforo-page :is(.food-card, .modal-card, .loading-section, .error-card) { background: var(--bg-surface) !important; }
+[data-theme="dark"] .semaforo-page .food-card:hover { background: var(--bg-elevated) !important; }
+[data-theme="dark"] .semaforo-page .food-kcal { color: var(--text-secondary) !important; }
+[data-theme="dark"] .semaforo-page .legend-pill { background: var(--bg-elevated) !important; color: var(--text-primary) !important; }
+[data-theme="dark"] .semaforo-page .pill-count { background: var(--bg-surface) !important; color: var(--text-secondary) !important; }
+[data-theme="dark"] .semaforo-page .tl-body { background: #0a0a1a !important; }
+[data-theme="dark"] .semaforo-page :is(.modal-close, .nutrient, .modal-serving, .select-small, .search-input) { background: var(--bg-elevated) !important; }
+[data-theme="dark"] .semaforo-page :is(.count-badge.amarillo, .modal-status.amarillo) { color: #FFD54F; }

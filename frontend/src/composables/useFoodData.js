@@ -27,17 +27,20 @@ export function useFoodData() {
     loading.value = true
     error.value   = null
     try {
-      const { data, error: err } = await supabase
-        .from('alimentos')
-        .select(`
-          *,
-          grupos_alimentos ( nombre )
-        `)
-        .order('nombre')
+      // Supabase entrega máximo 1000 filas por consulta: se pide por partes hasta tener todas
+      const data = []
+      for (let desde = 0; ; desde += 1000) {
+        const { data: parte, error: err } = await supabase
+          .from('alimentos')
+          .select('*, grupos_alimentos(nombre)')
+          .order('nombre').order('id')
+          .range(desde, desde + 999)
+        if (err) throw new Error(err.message)
+        data.push(...parte)
+        if (parte.length < 1000) break
+      }
 
-      if (err) throw new Error(err.message)
-
-      cachedAlimentos = (data || []).map(a => ({
+      cachedAlimentos = data.map(a => ({
         ...a,
         grupo_nombre: a.grupos_alimentos?.nombre || 'Otro',
       }))

@@ -1,200 +1,75 @@
 <template>
-  <div class="receta-alta-page">
+  <div class="pag">
     <StatusToast :show="toast.show" :message="toast.message" :type="toast.type" />
-
-    <div class="page-header">
-      <div>
-        <h2>🍳 {{ editando ? 'Editar receta' : 'Nueva receta' }}</h2>
-        <p>{{ editando ? 'Modifica los datos de la receta' : 'Crea una receta con ingredientes del catálogo' }}</p>
+    <router-link to="/esp/recetas" class="volver"><Icono n="arrow-left" />Recetas</router-link>
+    <h1>{{ route.params.id ? 'Editar receta' : 'Nueva receta' }}</h1>
+    <form class="dos" novalidate @submit.prevent="guardar">
+      <div class="col g16">
+        <section class="pn">
+          <h2>Información</h2>
+          <div class="campos">
+            <div class="field todo"><label for="rn">Nombre</label><input id="rn" v-model="form.nombre" class="inp" /></div>
+            <div class="field todo"><label for="rd">Descripción</label><textarea id="rd" v-model="form.descripcion" class="inp" rows="2"></textarea></div>
+            <div class="field todo"><label for="rt">Tiempo de comida</label><select id="rt" v-model="form.tipo_comida" class="inp"><option v-for="m in COMIDAS" :key="m.key" :value="m.key">{{ m.label }}</option></select></div>
+            <div class="field"><label for="rp">Porciones</label><input id="rp" v-model.number="form.porciones" type="number" min="1" max="50" class="inp" /></div>
+            <div class="field"><label for="rm">Tiempo (minutos)</label><input id="rm" v-model.number="form.tiempo_min" type="number" min="1" max="1440" class="inp" /></div>
+          </div>
+        </section>
+        <section class="pn np">
+          <div class="hd"><h2>Ingredientes</h2><button type="button" class="bt sec sm" @click="abrirSelector"><Icono n="plus" :s="18" />Agregar</button></div>
+          <p v-if="!ingredientes.length" class="li mut linea">Agrega alimentos del catálogo.</p>
+          <div v-for="(ing, i) in ingredientes" :key="i" class="li linea ing">
+            <span class="fx col"><b>{{ ing._alimento?.nombre || ing.notas }}</b><span class="s mut">{{ num(ing._n.kcal) }} kcal</span></span>
+            <input v-model.number="ing.cantidad" type="number" min="0" step="any" class="inp cant" :aria-label="'Cantidad de ' + ing.notas" />
+            <select v-model="ing.unidad" class="inp uni" :aria-label="'Unidad de ' + ing.notas"><option v-for="u in unidades(ing.unidad)" :key="u" :value="u">{{ u }}</option></select>
+            <button type="button" class="ib" :aria-label="'Quitar ' + ing.notas" @click="quitarIngrediente(i)"><Icono n="x" /></button>
+          </div>
+        </section>
+        <section class="pn">
+          <div class="field"><label for="ri">Preparación</label><textarea id="ri" v-model="form.instrucciones" class="inp" rows="6"></textarea><span class="hp">Escribe un paso por línea.</span></div>
+          <div class="field"><label for="ru">Enlace de la imagen (opcional)</label><input id="ru" v-model="form.imagen_url" type="url" class="inp" /></div>
+        </section>
       </div>
-      <router-link to="/esp/recetas" class="btn btn-secondary">← Volver</router-link>
-    </div>
+      <aside class="pn">
+        <h2>Por porción</h2>
+        <div class="row g8 base"><span class="num">{{ num(resumen.kcal) }}</span><span class="mut">kcal</span></div>
+        <div class="datos"><Dato titulo="Proteína">{{ num(resumen.prot) }} g</Dato><Dato titulo="Carbohidratos">{{ num(resumen.carbs) }} g</Dato><Dato titulo="Grasas">{{ num(resumen.grasas) }} g</Dato><Dato titulo="Fibra">{{ num(resumen.fibra) }} g</Dato><Dato titulo="Sodio">{{ num(resumen.sodio) }} mg</Dato></div>
+        <p class="s mut">Se calcula con los ingredientes.</p>
+        <Opcion v-model="form.activa">Visible para los pacientes</Opcion>
+        <button type="submit" class="bt pri" :disabled="guardando"><Icono v-if="guardando" n="loader-circle" class="girar" />{{ guardando ? 'Guardando...' : editando ? 'Guardar cambios' : 'Crear receta' }}</button>
+      </aside>
+    </form>
 
-    <div class="form-layout">
-      <!-- Columna izquierda: datos de la receta -->
-      <div class="form-col">
-        <div class="card form-card">
-          <h3 class="section-title"><span>📝</span> Información general</h3>
-
-          <div class="field">
-            <label>Nombre de la receta *</label>
-            <input v-model="form.nombre" type="text" class="input" placeholder="Ej. Ensalada de quinoa" />
-          </div>
-
-          <div class="field">
-            <label>Descripción</label>
-            <textarea v-model="form.descripcion" class="input textarea" rows="2" placeholder="Breve descripción…"></textarea>
-          </div>
-
-          <div class="form-row-3">
-            <div class="field">
-              <label>Tipo de comida</label>
-              <select v-model="form.tipo_comida" class="input">
-                <option value="desayuno">🌅 Desayuno</option>
-                <option value="comida">☀️ Comida</option>
-                <option value="cena">🌙 Cena</option>
-                <option value="snack">🍎 Snack</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>Porciones</label>
-              <input v-model.number="form.porciones" type="number" class="input" min="1" max="50" />
-            </div>
-            <div class="field">
-              <label>Tiempo (min)</label>
-              <input v-model.number="form.tiempo_min" type="number" class="input" min="1" max="1440" />
-            </div>
-          </div>
-
-          <div class="field">
-              <label>Instrucciones</label>
-              <textarea v-model="form.instrucciones" class="input textarea" rows="5"
-                placeholder="1. Lava y corta los ingredientes.&#10;2. Mezcla en un bowl.&#10;3. Sirve y disfruta."></textarea>
-            </div>
-
-          <div class="field">
-            <label>URL de imagen (opcional)</label>
-            <input v-model="form.imagen_url" type="url" class="input" placeholder="https://ejemplo.com/imagen.jpg" />
-          </div>
-
-          <label class="activa-label">
-            <input type="checkbox" v-model="form.activa" />
-            <span>✅ Receta activa (visible para pacientes)</span>
-          </label>
-        </div>
-
-        <!-- Resumen nutricional -->
-        <div v-if="ingredientes.length" class="card summary-card">
-          <h3 class="section-title"><span>🥗</span> Resumen nutricional (por porción)</h3>
-          <div class="nutri-grid">
-            <div class="nutri-item"><span class="nutri-val">{{ resumen.kcal }}</span><span class="nutri-lbl">kcal</span></div>
-            <div class="nutri-item"><span class="nutri-val">{{ resumen.proteinas }}g</span><span class="nutri-lbl">Proteína</span></div>
-            <div class="nutri-item"><span class="nutri-val">{{ resumen.carbs }}g</span><span class="nutri-lbl">Carbohidratos</span></div>
-            <div class="nutri-item"><span class="nutri-val">{{ resumen.grasas }}g</span><span class="nutri-lbl">Grasas</span></div>
-            <div class="nutri-item"><span class="nutri-val">{{ resumen.fibra }}g</span><span class="nutri-lbl">Fibra</span></div>
-            <div class="nutri-item"><span class="nutri-val">{{ resumen.sodio }}mg</span><span class="nutri-lbl">Sodio</span></div>
-          </div>
-          <p class="nutri-note">* Valores calculados automáticamente desde los ingredientes</p>
-        </div>
-      </div>
-
-      <!-- Columna derecha: ingredientes -->
-      <div class="form-col">
-        <div class="card ingredientes-card">
-          <div class="ing-header">
-            <h3 class="section-title"><span>🛒</span> Ingredientes</h3>
-            <button class="btn btn-outline btn-sm" @click="abrirSelector">+ Agregar</button>
-          </div>
-
-          <div v-if="!ingredientes.length" class="empty-ing">
-            <span class="empty-icon">🍽️</span>
-            <p>No hay ingredientes aún. Agrega alimentos del catálogo.</p>
-          </div>
-
-          <div v-else class="ing-list">
-            <div v-for="(ing, i) in ingredientes" :key="i" class="ing-row" :class="ingColor(ing)">
-              <span class="ing-color-dot" :class="ingColor(ing)"></span>
-              <div class="ing-info">
-                <span class="ing-nombre">{{ ing._alimento?.nombre || ing.alimento_nombre }}</span>
-                <span class="ing-nutri">{{ ing._kcal }} kcal | {{ ing._prot }}g prot</span>
-              </div>
-              <div class="ing-qty-group">
-                <input v-model.number="ing.cantidad" type="number" class="input input-xs" min="1" step="10" @input="recalcular" />
-                <select v-model="ing.unidad" class="input input-xs input-unit">
-                  <option value="g">g</option>
-                  <option value="ml">ml</option>
-                  <option value="pz">pz</option>
-                  <option value="taza">taza</option>
-                  <option value="cda">cda</option>
-                  <option value="cdta">cdta</option>
-                  <option value="al gusto">al gusto</option>
-                </select>
-              </div>
-              <button class="ing-remove" @click="quitarIngrediente(i)" title="Quitar">✕</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Botón guardar -->
-        <button class="btn btn-primary btn-full btn-save" :disabled="guardando" @click="guardar">
-          <span v-if="guardando" class="spinner-sm"></span>
-          {{ guardando ? 'Guardando...' : editando ? '💾 Actualizar receta' : '💾 Crear receta' }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Modal selector de ingredientes -->
-    <transition name="modal">
-      <div v-if="selectorOpen" class="modal-overlay" @click.self="selectorOpen = false">
-        <div class="modal-card modal-selector">
-          <div class="modal-head">
-            <h3>Agregar ingrediente</h3>
-            <button class="modal-close" @click="selectorOpen = false">✕</button>
-          </div>
-          <div class="modal-body">
-            <input v-model="busquedaAlimento" type="search" class="input" placeholder="🔍 Buscar alimento…" ref="searchInput" />
-
-            <div v-if="alimentosFiltrados.length" class="alimento-list">
-              <button
-                v-for="a in alimentosFiltrados" :key="a.id"
-                class="alimento-item"
-                :class="{ seleccionado: alimentoSeleccionado?.id === a.id }"
-                @click="seleccionarAlimento(a)"
-              >
-                <div class="ai-info">
-                  <span class="ai-nombre">{{ a.nombre }}</span>
-                  <span class="ai-grupo">{{ a._grupo_nombre }}</span>
-                </div>
-                <div class="ai-nutri">
-                  <span>{{ a.energia_kcal || 0 }} kcal</span>
-                  <span>{{ a.proteina_g || 0 }}g prot</span>
-                </div>
-              </button>
-            </div>
-            <div v-else class="empty-ing">
-              <p>{{ busquedaAlimento ? 'Sin resultados' : 'Cargando alimentos...' }}</p>
-            </div>
-
-            <div v-if="alimentoSeleccionado" class="selector-footer">
-              <div class="sf-row">
-                <div class="field">
-                  <label>Cantidad (en gramos)</label>
-                  <input v-model.number="cantidadAgregar" type="number" class="input" min="1" step="10" placeholder="100" />
-                </div>
-                <div class="field">
-                  <label>Unidad</label>
-                  <select v-model="unidadAgregar" class="input">
-                    <option value="g">gramos (g)</option>
-                    <option value="ml">mililitros (ml)</option>
-                    <option value="pz">pieza(s)</option>
-                    <option value="taza">taza(s)</option>
-                    <option value="cda">cucharada(s)</option>
-                    <option value="cdta">cucharadita(s)</option>
-                    <option value="al gusto">al gusto</option>
-                  </select>
-                </div>
-              </div>
-              <button class="btn btn-primary btn-full" @click="agregarAlimento">
-                + Agregar a la receta
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </transition>
+    <Hoja :abierta="selectorOpen" titulo="Agregar ingrediente" @cerrar="selectorOpen = false">
+      <Buscador ref="searchInput" v-model="busquedaAlimento" texto="Buscar alimento" />
+      <div v-if="alimentosFiltrados.length" class="pn np lista"><button v-for="a in alimentosFiltrados" :key="a.id" type="button" class="li" :class="{ sel: alimentoSeleccionado?.id === a.id }" :aria-pressed="alimentoSeleccionado?.id === a.id" @click="seleccionarAlimento(a)"><span class="fx col"><b>{{ a.nombre }}</b><span class="s mut">{{ a.grupo_nombre }}</span></span><span class="s">{{ num(a.energia_kcal) }} kcal</span></button></div>
+      <p v-else class="mut">{{ todosAlimentos.length ? 'Sin resultados' : 'Cargando alimentos...' }}</p>
+      <template v-if="alimentoSeleccionado">
+        <div class="campos"><div class="field"><label for="ca">Cantidad</label><input id="ca" v-model.number="cantidadAgregar" type="number" min="0" step="any" class="inp" /></div><div class="field"><label for="un">Unidad</label><select id="un" v-model="unidadAgregar" class="inp"><option v-for="u in unidades(alimentoSeleccionado.unidad)" :key="u" :value="u">{{ u }}</option></select></div></div>
+        <button type="button" class="bt pri" @click="agregarAlimento">Agregar a la receta</button>
+      </template>
+    </Hoja>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useUserStore } from '@/stores/userStore'
 import { supabase } from '@/services/supabase'
+import { useFoodData } from '@/composables/useFoodData'
+import { COMIDAS, num } from '@/utils/etiquetas'
+import { porciones } from '@/utils/nutricion'
 import StatusToast from '@/components/StatusToast.vue'
+import Icono from '@/components/Icono.vue'
+import Hoja from '@/components/Hoja.vue'
+import Dato from '@/components/Dato.vue'
+import Opcion from '@/components/Opcion.vue'
+import Buscador from '@/components/Buscador.vue'
+
+const { getAlimentos } = useFoodData()
 
 const route = useRoute()
 const router = useRouter()
-const store = useUserStore()
 const toast = reactive({ show: false, message: '', type: 'success' })
 
 const editando = ref(false)
@@ -208,7 +83,8 @@ const unidadAgregar = ref('g')
 const alimentoSeleccionado = ref(null)
 
 const todosAlimentos = ref([])
-const gruposAlimentos = ref([])
+const UNIDADES = ['g', 'ml', 'pieza', 'taza', 'cucharada', 'cucharadita', 'al gusto']
+const unidades = actual => [...new Set([...UNIDADES, actual || 'g'])]   // conserva las que ya use la receta
 
 const form = reactive({
   nombre: '',
@@ -237,53 +113,18 @@ const alimentosFiltrados = computed(() => {
 })
 
 // ── Calcular resumen nutricional ──
-const resumen = computed(() => {
-  const porciones = form.porciones || 1
-  let kcal = 0, prot = 0, carbs = 0, grasas = 0, fibra = 0, sodio = 0
-  for (const ing of ingredientes) {
-    kcal  += ing._kcal || 0
-    prot  += ing._prot || 0
-    carbs += ing._carbs || 0
-    grasas += ing._grasas || 0
-    fibra += ing._fibra || 0
-    sodio += ing._sodio || 0
-  }
-  return {
-    kcal: Math.round(kcal / porciones),
-    proteinas: Math.round(prot / porciones),
-    carbs: Math.round(carbs / porciones),
-    grasas: Math.round(grasas / porciones),
-    fibra: Math.round(fibra / porciones),
-    sodio: Math.round(sodio / porciones),
-  }
-})
+const CAMPOS = { kcal: 'energia_kcal', prot: 'proteina_g', carbs: 'hidratos_carbono_g', grasas: 'lipidos_g', fibra: 'fibra_g', sodio: 'sodio_mg' }
 
-function recalcular() {
-  for (const ing of ingredientes) {
-    const a = ing._alimento
-    if (!a) continue
-    const factor = (ing.cantidad || 0) / 100
-    ing._kcal  = Math.round((a.energia_kcal || 0) * factor)
-    ing._prot  = Math.round((a.proteina_g || 0) * factor * 10) / 10
-    ing._carbs = Math.round((a.hidratos_carbono_g || 0) * factor * 10) / 10
-    ing._grasas = Math.round((a.lipidos_g || 0) * factor * 10) / 10
-    ing._fibra = Math.round((a.fibra_g || 0) * factor * 10) / 10
-    ing._sodio = Math.round((a.sodio_mg || 0) * factor * 10) / 10
-  }
+function crearIngrediente(datos) {
+  const ing = reactive({ ...datos })
+  ing._n = computed(() => {
+    const p = ing._alimento ? porciones(ing._alimento, ing.cantidad, ing.unidad) : 0
+    return Object.fromEntries(Object.entries(CAMPOS).map(([k, campo]) => [k, (parseFloat(ing._alimento?.[campo]) || 0) * p]))
+  })
+  return ing
 }
-
-function ingColor(ing) {
-  if (!ing._alimento) return 'verde'
-  const conds = store.profile?.condiciones || {}
-  if (!Object.keys(conds).length) return 'verde'
-  // Clasificación simple para mostrar
-  if (conds.celiaquía && ing._alimento.contiene_gluten) return 'rojo'
-  if (conds.hipertension && ing._alimento.sodio_mg > 400) return 'rojo'
-  if (conds.hipertension && ing._alimento.sodio_mg > 150) return 'amarillo'
-  if (conds.diabetes_t2 && (ing._alimento.indice_glucemico > 70 || (ing._alimento.azucar_g || 0) > 15)) return 'rojo'
-  if (conds.diabetes_t2 && (ing._alimento.indice_glucemico > 55 || (ing._alimento.azucar_g || 0) > 8)) return 'amarillo'
-  return 'verde'
-}
+const resumen = computed(() => Object.fromEntries(Object.keys(CAMPOS).map(k =>
+  [k, Math.round(ingredientes.reduce((s, i) => s + i._n[k], 0) / (form.porciones || 1))])))
 
 // ── Selector de ingredientes ──
 async function abrirSelector() {
@@ -298,28 +139,23 @@ async function abrirSelector() {
 
 function seleccionarAlimento(a) {
   alimentoSeleccionado.value = a
+  const u = a.unidad || 'g'
+  unidadAgregar.value = u
+  cantidadAgregar.value = ['g', 'ml'].includes(u) ? 100 : 1
 }
 
 function agregarAlimento() {
   if (!alimentoSeleccionado.value) return
   const a = alimentoSeleccionado.value
-  const factor = (cantidadAgregar.value || 100) / 100
-  ingredientes.push({
+  ingredientes.push(crearIngrediente({
     _alimento: a,
     alimento_id: a.id,
-    alimento_nombre: a.nombre,
-    cantidad: cantidadAgregar.value || 100,
+    cantidad: cantidadAgregar.value || 1,
     unidad: unidadAgregar.value,
     notas: a.nombre,
-    _kcal: Math.round((a.energia_kcal || 0) * factor),
-    _prot: Math.round((a.proteina_g || 0) * factor * 10) / 10,
-    _carbs: Math.round((a.hidratos_carbono_g || 0) * factor * 10) / 10,
-    _grasas: Math.round((a.lipidos_g || 0) * factor * 10) / 10,
-    _fibra: Math.round((a.fibra_g || 0) * factor * 10) / 10,
-    _sodio: Math.round((a.sodio_mg || 0) * factor * 10) / 10,
-  })
+  }))
+  showToast(`${a.nombre}: agregado`)
   alimentoSeleccionado.value = null
-  cantidadAgregar.value = 100
 }
 
 function quitarIngrediente(i) {
@@ -328,16 +164,7 @@ function quitarIngrediente(i) {
 
 // ── Cargar datos iniciales ──
 async function cargarAlimentos() {
-  const [{ data: alis }, { data: grups }] = await Promise.all([
-    supabase.from('alimentos').select('*').order('nombre'),
-    supabase.from('grupos_alimentos').select('*').order('nombre'),
-  ])
-  gruposAlimentos.value = grups || []
-  const grupoMap = Object.fromEntries((grups || []).map(g => [g.id, g.nombre]))
-  todosAlimentos.value = (alis || []).map(a => ({
-    ...a,
-    _grupo_nombre: grupoMap[a.grupo_id] || '—',
-  }))
+  todosAlimentos.value = await getAlimentos()
 }
 
 async function cargarReceta(id) {
@@ -367,21 +194,13 @@ async function cargarReceta(id) {
 
   for (const ing of ings || []) {
     const a = alimMap.get(ing.alimento_id)
-    const factor = (ing.cantidad || 0) / 100
-    ingredientes.push({
+    ingredientes.push(crearIngrediente({
       _alimento: a || null,
       alimento_id: ing.alimento_id,
-      alimento_nombre: a?.nombre || '',
       cantidad: ing.cantidad,
       unidad: ing.unidad || 'g',
       notas: ing.notas || a?.nombre || '',
-      _kcal: a ? Math.round((a.energia_kcal || 0) * factor) : 0,
-      _prot: a ? Math.round((a.proteina_g || 0) * factor * 10) / 10 : 0,
-      _carbs: a ? Math.round((a.hidratos_carbono_g || 0) * factor * 10) / 10 : 0,
-      _grasas: a ? Math.round((a.lipidos_g || 0) * factor * 10) / 10 : 0,
-      _fibra: a ? Math.round((a.fibra_g || 0) * factor * 10) / 10 : 0,
-      _sodio: a ? Math.round((a.sodio_mg || 0) * factor * 10) / 10 : 0,
-    })
+    }))
   }
 }
 
@@ -419,14 +238,14 @@ async function guardar() {
     const ingRows = ingredientes.map(ing => ({
       receta_id: newId,
       alimento_id: ing.alimento_id,
-      cantidad: ing.cantidad || 100,
+      cantidad: ing.cantidad || 0,
       unidad: ing.unidad || 'g',
       notas: ing.notas || null,
     }))
     const { error: ingErr } = await supabase.from('receta_ingredientes').insert(ingRows)
     if (ingErr) throw ingErr
 
-    showToast(editando.value ? 'Receta actualizada ✅' : 'Receta creada ✅', 'success')
+    showToast(editando.value ? 'Receta actualizada' : 'Receta creada', 'success')
     router.push('/esp/recetas')
   } catch (e) {
     showToast('Error: ' + e.message, 'error')
@@ -436,7 +255,7 @@ async function guardar() {
 }
 
 onMounted(async () => {
-  await cargarAlimentos()
+  cargarAlimentos().catch(e => showToast('No se pudieron cargar los alimentos: ' + e.message, 'error'))
   if (route.params.id) {
     await cargarReceta(route.params.id)
   }
@@ -444,97 +263,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.receta-alta-page { padding: 24px; display: flex; flex-direction: column; gap: 20px; max-width: 960px; margin: 0 auto; }
-
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.page-header h2 { font-size: 22px; font-weight: 800; }
-.page-header p  { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
-
-.form-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
-.form-col { display: flex; flex-direction: column; gap: 16px; }
-
-.form-card, .ingredientes-card, .summary-card { display: flex; flex-direction: column; gap: 14px; }
-.section-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
-
-.form-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.textarea { resize: vertical; min-height: 80px; font-family: var(--font); }
-
-.activa-label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-secondary); padding: 8px 0; }
-.activa-label input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
-
-/* ── Resumen nutricional ── */
-.nutri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.nutri-item { background: var(--bg-elevated); border-radius: var(--radius-sm); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.nutri-val { font-size: 15px; font-weight: 700; color: var(--text-primary); }
-.nutri-lbl { font-size: 10px; color: var(--text-muted); }
-.nutri-note { font-size: 11px; color: var(--text-muted); font-style: italic; }
-
-/* ── Ingredientes ── */
-.ing-header { display: flex; align-items: center; justify-content: space-between; }
-.btn-sm { padding: 8px 16px; font-size: 13px; }
-
-.empty-ing { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 16px; text-align: center; }
-.empty-icon { font-size: 36px; }
-.empty-ing p { font-size: 13px; color: var(--text-muted); }
-
-.ing-list { display: flex; flex-direction: column; gap: 6px; max-height: 400px; overflow-y: auto; }
-.ing-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px; border-radius: var(--radius-sm);
-  border-left: 3px solid transparent;
-}
-.ing-row.verde    { background: var(--green-light);  border-left-color: var(--green); }
-.ing-row.amarillo { background: var(--yellow-light); border-left-color: var(--yellow); }
-.ing-row.rojo     { background: var(--red-light);    border-left-color: var(--red); }
-.ing-color-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; }
-.ing-color-dot.verde    { background: var(--green); }
-.ing-color-dot.amarillo { background: var(--yellow); }
-.ing-color-dot.rojo     { background: var(--red); }
-.ing-info { flex: 1; min-width: 0; }
-.ing-nombre { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); }
-.ing-nutri { font-size: 10px; color: var(--text-muted); }
-.ing-qty-group { display: flex; gap: 4px; }
-.input-xs { width: 70px; padding: 6px 8px; font-size: 12px; }
-.input-unit { width: 65px; }
-.ing-remove { background: none; border: none; cursor: pointer; font-size: 13px; color: var(--text-muted); padding: 4px; }
-.ing-remove:hover { color: var(--red); }
-
-.btn-save { margin-top: 8px; }
-
-/* ── Modal selector ── */
-.modal-overlay { position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,.5); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; }
-.modal-card { width: 100%; max-width: 560px; background: var(--bg-surface); border-radius: 24px 24px 0 0; display: flex; flex-direction: column; max-height: 92vh; }
-.modal-selector { max-width: 520px; }
-.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 0; }
-.modal-head h3 { font-size: 18px; font-weight: 700; }
-.modal-close { background: var(--bg-elevated); border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; flex-shrink: 0; }
-.modal-body { padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 12px; }
-
-.alimento-list { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
-.alimento-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 12px; border-radius: var(--radius-sm);
-  background: var(--bg-elevated); border: 2px solid transparent;
-  cursor: pointer; transition: all .15s; text-align: left; width: 100%;
-}
-.alimento-item:hover { border-color: var(--green); }
-.alimento-item.seleccionado { border-color: var(--green); background: var(--green-light); }
-.ai-nombre { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); }
-.ai-grupo { font-size: 11px; color: var(--text-muted); }
-.ai-nutri { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; color: var(--text-secondary); font-weight: 600; flex-shrink: 0; }
-
-.selector-footer { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-light); }
-.sf-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-.spinner-sm { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: white; border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.modal-enter-active, .modal-leave-active { transition: opacity .25s; }
-.modal-enter-from, .modal-leave-to { opacity: 0; }
-
-@media (max-width: 768px) {
-  .form-layout { grid-template-columns: 1fr; }
-  .form-row-3 { grid-template-columns: 1fr; }
-  .nutri-grid { grid-template-columns: repeat(2, 1fr); }
-}
+.linea { border-top: 1px solid var(--ln) !important; } .base { align-items: baseline; } .cant { width: 92px; } .uni { width: 120px; }
+.lista { max-height: 300px; overflow-y: auto; flex: none; }
+@media (max-width: 599px) { .ing { flex-wrap: wrap; } .ing > .fx { flex: 1 0 100%; } .cant { flex: 1; } .uni { flex: 1; } }
 </style>

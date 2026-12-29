@@ -20,6 +20,11 @@ const routes = [
     meta: { requiresEspecialista: true },
   },
   {
+    path: '/esp/mas',
+    component: () => import('@/views/MasView.vue'),
+    meta: { requiresEspecialista: true },
+  },
+  {
     path: '/esp/perfil',
     component: () => import('@/views/EspecialistaPerfilView.vue'),
     meta: { requiresEspecialista: true },

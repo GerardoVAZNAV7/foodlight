@@ -7,14 +7,14 @@
       <h2>Semáforo Alimenticio</h2>
       <p v-if="store.hasProfile">
         Ajustado para:
-        <span v-for="(val, key) in activeConditions" :key="key" class="cond-chip">{{ condLabels[key] }}</span>
+        <span v-for="(val, key) in activeConditions" :key="key" class="cond-chip"><Icono :n="iconoPadecimiento(key)" :s="14" />{{ condLabels[key] || key }}</span>
         <span v-if="Object.keys(activeConditions).length === 0" class="cond-chip neutral">Sin padecimientos</span>
       </p>
     </div>
 
     <!-- No profile warning -->
     <div v-if="!store.hasProfile" class="no-profile-card card">
-      <div class="np-icon">⚠️</div>
+      <div class="np-icon"><Icono n="triangle-alert" :s="48" /></div>
       <h3>Completa tu perfil primero</h3>
       <p>Para personalizar el semáforo necesitamos tus datos y padecimientos.</p>
       <router-link to="/perfil" class="btn btn-primary">Ir a mi perfil</router-link>
@@ -35,24 +35,27 @@
 
       <!-- Error -->
       <div v-else-if="dataError" class="error-card card">
-        <div>❌</div>
+        <div><Icono n="circle-x" :s="40" /></div>
         <h3>Error al cargar alimentos</h3>
         <p>{{ dataError }}</p>
-        <p class="error-hint">Revisa que los archivos CSV estén en <code>public/data/</code></p>
+        <p class="error-hint">Revisa tu conexión a internet e inténtalo de nuevo.</p>
         <button class="btn btn-primary" @click="loadData">Reintentar</button>
       </div>
 
       <template v-else>
         <!-- Filters -->
         <div class="filters-row">
-          <input
-            v-model="search"
-            type="search"
-            class="input search-input"
-            id="semaforo-search"
-            placeholder="🔍 Buscar alimento... (Alt + B)"
-            aria-label="Buscar alimento"
-          />
+          <div class="busca">
+            <Icono n="search" :s="16" />
+            <input
+              v-model="search"
+              type="search"
+              class="input search-input"
+              id="semaforo-search"
+              placeholder="Buscar alimento... (Alt + B)"
+              aria-label="Buscar alimento"
+            />
+          </div>
           <select v-model="grupoFilter" class="input select-small">
             <option value="">Todos los grupos</option>
             <option v-for="g in grupos" :key="g.id" :value="g.id">{{ g.nombre }}</option>
@@ -118,14 +121,14 @@
           </div>
         </div>
         <div v-else class="empty-state">
-          <span>🔍</span><p>No hay alimentos con ese criterio</p>
+          <Icono n="search-x" :s="32" /><p>No hay alimentos con ese criterio</p>
         </div>
 
         <!-- Pagination -->
         <div v-if="totalPages > 1" class="pagination" role="navigation" aria-label="Paginación">
-          <button class="btn btn-secondary" :disabled="page === 1" @click="page--">← Anterior</button>
+          <button class="btn btn-secondary" :disabled="page === 1" @click="page--"><Icono n="chevron-left" :s="16" />Anterior</button>
           <span>{{ page }} / {{ totalPages }}</span>
-          <button class="btn btn-secondary" :disabled="page === totalPages" @click="page++">Siguiente →</button>
+          <button class="btn btn-secondary" :disabled="page === totalPages" @click="page++">Siguiente<Icono n="chevron-right" :s="16" /></button>
         </div>
       </template>
     </template>
@@ -134,9 +137,10 @@
     <transition name="modal">
       <div v-if="selected" class="modal-overlay" @click.self="selected = null">
         <div class="modal-card" :class="clasificacion(selected)">
-          <button class="modal-close" @click="selected = null">✕</button>
+          <button class="modal-close" aria-label="Cerrar" @click="selected = null"><Icono n="x" :s="16" /></button>
           <div class="modal-status" :class="clasificacion(selected)">
-            {{ { verde: '✅ Consumo libre', amarillo: '⚠️ Consumir con moderación', rojo: '🚫 Evitar' }[clasificacion(selected)] }}
+            <Icono :n="{ verde: 'circle-check', amarillo: 'triangle-alert', rojo: 'ban' }[clasificacion(selected)]" :s="16" />
+            {{ { verde: 'Consumo libre', amarillo: 'Consumir con moderación', rojo: 'Evitar' }[clasificacion(selected)] }}
           </div>
           <h3 class="modal-title">{{ selected.nombre }}</h3>
           <p class="modal-group">{{ selected.grupo_nombre }}</p>
@@ -149,10 +153,10 @@
             <div class="nutrient"><span class="n-val">{{ selected.sodio_mg || '—' }}mg</span><span class="n-lbl">Sodio</span></div>
           </div>
           <div v-if="selected.contiene_gluten === true || selected.contiene_gluten === 'TRUE'" class="gluten-warn">
-            ⚠️ Contiene gluten
+            <Icono n="triangle-alert" :s="16" />Contiene gluten
           </div>
           <div class="modal-serving">
-            <span>🍽️ Porción sugerida:</span>
+            <span><Icono n="utensils" :s="16" />Porción sugerida:</span>
             <strong>{{ selected.cantidad_sugerida }} {{ selected.unidad }} ({{ selected.peso_neto_g }}g)</strong>
           </div>
         </div>
@@ -166,6 +170,8 @@ import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import { useUserStore } from '@/stores/userStore'
 import { useFoodData } from '@/composables/useFoodData'
 import StatusToast from '@/components/StatusToast.vue'
+import Icono from '@/components/Icono.vue'
+import { iconoPadecimiento } from '@/utils/etiquetas'
 
 const store = useUserStore()
 const { getAlimentos, clasificarAlimento } = useFoodData()
@@ -189,7 +195,7 @@ const semaforos = [
   { key: 'rojo', label: 'Evitar', desc: 'Pueden afectar negativamente tu salud según tus padecimientos.' },
 ]
 
-const condLabels = { celiaquía: '🌾 Celiaquía', hipertension: '💊 Hipertensión', diabetes_t2: '🩸 Diabetes tipo 2', obesidad: '⚖️ Obesidad', sobrepeso: '⚖️ Sobrepeso' }
+const condLabels = { celiaquía: 'Celiaquía', hipertension: 'Hipertensión', diabetes_t2: 'Diabetes tipo 2', obesidad: 'Obesidad', sobrepeso: 'Sobrepeso' }
 
 const activeConditions = computed(() => {
   const c = store.profile?.condiciones || {}
@@ -241,13 +247,13 @@ async function loadData(force = false) {
   }, 200)
 
   try {
-    const data = await getAlimentos(force)   // ← pasa force
+    const data = await getAlimentos(force)
     clearInterval(ticker)
     loadProgress.value = 100
     await new Promise(r => setTimeout(r, 300))
     allAlimentos.value = data
     toast.show = false
-    setTimeout(() => { toast.message = `${data.length} alimentos analizados ✅`; toast.type = 'success'; toast.show = true }, 50)
+    setTimeout(() => { toast.message = `${data.length} alimentos analizados`; toast.type = 'success'; toast.show = true }, 50)
   } catch (e) {
     clearInterval(ticker)
     dataError.value = e.message
@@ -268,7 +274,7 @@ watch(
   () => store.profile?.condiciones,
   (newConds, oldConds) => {
     if (JSON.stringify(newConds) !== JSON.stringify(oldConds)) {
-      loadData(true)   // ← force: true
+      loadData(true)
     }
   },
   { deep: true }

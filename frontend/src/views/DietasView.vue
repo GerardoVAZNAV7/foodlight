@@ -1,187 +1,37 @@
 <template>
-  <div class="dietas-page">
+  <div class="pag">
     <StatusToast :show="toast.show" :message="toast.message" :type="toast.type" />
+    <div class="cab"><div class="col g4"><h1>Dietas</h1><p class="mut">Crea planes y asígnalos a tus pacientes</p></div><button type="button" class="bt pri" @click="abrirModal()"><Icono n="plus" />Nueva dieta</button></div>
+    <div class="filtros"><Buscador v-model="busqueda" texto="Buscar dieta" /><select v-model="pacienteFiltro" class="inp" aria-label="Paciente"><option value="">Todos los pacientes</option><option v-for="p in pacientes" :key="p.id" :value="p.id">{{ p.nombre || 'Sin nombre' }}</option></select></div>
 
-    <div class="page-header">
-      <div>
-        <h2>🥗 Dietas</h2>
-        <p>Crea y asigna planes de dieta a tus pacientes</p>
-      </div>
-      <button class="btn btn-primary" @click="abrirModal()">+ Nueva dieta</button>
+    <Vacio v-if="loading" cargando>Cargando dietas...</Vacio>
+    <Vacio v-else-if="!dietasFiltradas.length" :icono="dietas.length ? 'search-x' : 'salad'" :titulo="dietas.length ? 'Sin resultados' : 'Aún no hay dietas'">{{ dietas.length ? 'Prueba con otro nombre o paciente.' : 'Crea la primera y asígnala a un paciente.' }}</Vacio>
+    <div v-else class="par">
+      <article v-for="d in dietasFiltradas" :key="d.id" class="pn">
+        <Dieta :d="d"><template #sub><span class="row g6 mut"><Icono n="user" :s="16" />{{ d._paciente_nombre || 'Sin asignar' }}</span></template></Dieta>
+        <hr class="hr abajo" />
+        <div class="row g8 wrap"><button type="button" class="bt txt sm" @click="abrirModal(d)"><Icono n="pencil" :s="18" />Editar</button><button type="button" class="bt txt sm" @click="toggleActiva(d)"><Icono :n="d.activa ? 'pause' : 'play'" :s="18" />{{ d.activa ? 'Pausar' : 'Activar' }}</button><button type="button" class="bt dan sm" @click="confirmDelete = d"><Icono n="trash-2" :s="18" />Eliminar</button></div>
+      </article>
     </div>
 
-    <!-- Filtros -->
-    <div class="filters-row">
-      <input v-model="busqueda" type="search" class="input" placeholder="🔍 Buscar dieta por nombre…" />
-      <select v-model="pacienteFiltro" class="input select-sm">
-        <option value="">Todos los pacientes</option>
-        <option v-for="p in pacientes" :key="p.id" :value="p.id">{{ p.nombre || p.id }}</option>
-      </select>
-    </div>
-
-    <div v-if="loading" class="loading-card card">
-      <div class="spinner-lg"></div><p>Cargando dietas...</p>
-    </div>
-
-    <div v-else-if="!dietasFiltradas.length" class="empty-card card">
-      <div class="empty-icon">🥗</div>
-      <h3>{{ busqueda || pacienteFiltro ? 'Sin resultados' : 'Sin dietas registradas' }}</h3>
-      <p>{{ busqueda || pacienteFiltro ? 'Prueba cambiando los filtros.' : 'Crea tu primera dieta para asignarla a un paciente.' }}</p>
-      <button v-if="!busqueda && !pacienteFiltro" class="btn btn-primary" @click="abrirModal()">+ Nueva dieta</button>
-    </div>
-
-    <div v-else class="dietas-grid">
-      <div v-for="d in dietasFiltradas" :key="d.id" class="dieta-card card">
-        <div class="dc-header">
-          <div class="dc-icon">🥗</div>
-          <div class="dc-info">
-            <h4>{{ d.nombre }}</h4>
-            <span class="dc-paciente">
-              {{ d._paciente_nombre ? '👤 ' + d._paciente_nombre : '📋 Sin asignar' }}
-            </span>
-          </div>
-          <div class="dc-badge" :class="d.activa ? 'activa' : 'inactiva'">
-            {{ d.activa ? 'Activa' : 'Inactiva' }}
-          </div>
+    <Hoja :abierta="modal.open" :titulo="modal.editando ? 'Editar dieta' : 'Nueva dieta'" @cerrar="cerrarModal">
+      <form class="col g20" @submit.prevent="guardar">
+        <div class="campos">
+          <div class="field todo"><label for="dn">Nombre</label><input id="dn" v-model="form.nombre" class="inp" required /></div>
+          <div class="field todo"><label for="dp">Paciente</label><select id="dp" v-model="form.paciente_id" class="inp"><option value="">Sin asignar</option><option v-for="p in pacientes" :key="p.id" :value="p.id">{{ p.nombre || 'Sin nombre' }}</option></select></div>
+          <div class="field todo"><label for="dd">Descripción</label><textarea id="dd" v-model="form.descripcion" class="inp" rows="2"></textarea></div>
+          <div class="field"><label for="dk">Calorías al día (kcal)</label><input id="dk" v-model.number="form.kcal_objetivo" type="number" min="500" max="6000" step="any" class="inp" /></div>
+          <div class="field"><label for="du">Duración (días)</label><input id="du" v-model.number="form.duracion_dias" type="number" min="1" max="365" class="inp" /></div>
         </div>
-
-        <p v-if="d.descripcion" class="dc-desc">{{ d.descripcion }}</p>
-
-        <div class="dc-stats">
-          <div class="dc-stat">
-            <span class="dc-stat-val">{{ d.kcal_objetivo ?? '—' }}</span>
-            <span class="dc-stat-lbl">kcal/día</span>
-          </div>
-          <div class="dc-stat">
-            <span class="dc-stat-val">{{ d.duracion_dias ?? '—' }}</span>
-            <span class="dc-stat-lbl">días</span>
-          </div>
-          <div class="dc-stat">
-            <span class="dc-stat-val">{{ d.prot_g ?? '—' }}g</span>
-            <span class="dc-stat-lbl">proteína</span>
-          </div>
-          <div class="dc-stat">
-            <span class="dc-stat-val">{{ d.carbs_g ?? '—' }}g</span>
-            <span class="dc-stat-lbl">carbos</span>
-          </div>
-        </div>
-
-        <div v-if="d.notas" class="dc-notas">
-          <span>📝</span> {{ d.notas }}
-        </div>
-
-        <div class="dc-actions">
-          <button class="dc-btn" @click="abrirModal(d)">✏️ Editar</button>
-          <button class="dc-btn" @click="toggleActiva(d)">
-            {{ d.activa ? '⏸ Pausar' : '▶ Activar' }}
-          </button>
-          <button class="dc-btn danger" @click="confirmDelete = d">🗑️ Eliminar</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ══ MODAL DIETA ══ -->
-    <transition name="modal">
-      <div v-if="modal.open" class="modal-overlay" @click.self="cerrarModal">
-        <div class="modal-card">
-          <div class="modal-head">
-            <h3>{{ modal.editando ? 'Editar dieta' : 'Nueva dieta' }}</h3>
-            <button class="modal-close" @click="cerrarModal">✕</button>
-          </div>
-
-          <div class="form-scroll">
-            <div class="form-grid">
-              <div class="field span-2">
-                <label>Nombre de la dieta *</label>
-                <input v-model="form.nombre" type="text" class="input" placeholder="Ej. Dieta hipocalórica para diabetes" />
-              </div>
-
-              <div class="field span-2">
-                <label>Asignar a paciente</label>
-                <select v-model="form.paciente_id" class="input">
-                  <option value="">— Sin asignar —</option>
-                  <option v-for="p in pacientes" :key="p.id" :value="p.id">{{ p.nombre || p.id }}</option>
-                </select>
-              </div>
-
-              <div class="field span-2">
-                <label>Descripción</label>
-                <textarea v-model="form.descripcion" class="input textarea" rows="3"
-                  placeholder="Objetivo y enfoque de la dieta…"></textarea>
-              </div>
-
-              <div class="field">
-                <label>kcal objetivo/día</label>
-                <input v-model.number="form.kcal_objetivo" type="number" class="input" min="500" max="6000" step="50" />
-              </div>
-              <div class="field">
-                <label>Duración (días)</label>
-                <input v-model.number="form.duracion_dias" type="number" class="input" min="1" max="365" />
-              </div>
-
-              <div class="nutrient-section span-2">
-                <p class="nutrient-title">🥗 Objetivos de macronutrientes por día</p>
-              </div>
-
-              <div class="field">
-                <label>Proteína (g)</label>
-                <input v-model.number="form.prot_g" type="number" class="input" min="0" step="5" />
-              </div>
-              <div class="field">
-                <label>Carbohidratos (g)</label>
-                <input v-model.number="form.carbs_g" type="number" class="input" min="0" step="5" />
-              </div>
-              <div class="field">
-                <label>Grasas (g)</label>
-                <input v-model.number="form.grasas_g" type="number" class="input" min="0" step="5" />
-              </div>
-              <div class="field">
-                <label>Fibra (g)</label>
-                <input v-model.number="form.fibra_g" type="number" class="input" min="0" step="1" />
-              </div>
-
-              <div class="field span-2">
-                <label>Notas para el paciente</label>
-                <textarea v-model="form.notas" class="input textarea" rows="3"
-                  placeholder="Instrucciones especiales, alimentos a evitar, horarios…"></textarea>
-              </div>
-
-              <div class="field span-2 activa-field">
-                <label class="activa-label">
-                  <input type="checkbox" v-model="form.activa" />
-                  <span>✅ Dieta activa</span>
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button class="btn btn-secondary" @click="cerrarModal">Cancelar</button>
-            <button class="btn btn-primary" :disabled="guardando" @click="guardar">
-              <span v-if="guardando" class="spinner-sm"></span>
-              {{ guardando ? 'Guardando...' : modal.editando ? 'Actualizar' : 'Crear dieta' }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </transition>
-
-    <!-- Modal confirmar eliminación -->
-    <transition name="modal">
-      <div v-if="confirmDelete" class="modal-overlay" @click.self="confirmDelete = null">
-        <div class="modal-card modal-sm">
-          <h3>¿Eliminar dieta?</h3>
-          <p>Esto eliminará <strong>{{ confirmDelete.nombre }}</strong>. Esta acción no se puede deshacer.</p>
-          <div class="confirm-btns">
-            <button class="btn btn-secondary" @click="confirmDelete = null">Cancelar</button>
-            <button class="btn btn-danger" :disabled="eliminando" @click="confirmarEliminar">
-              <span v-if="eliminando" class="spinner-sm"></span>
-              Eliminar
-            </button>
-          </div>
-        </div>
-      </div>
-    </transition>
+        <h3>Macronutrientes al día</h3>
+        <div class="campos"><div v-for="m in MACROS" :key="m.k" class="field"><label :for="m.k">{{ m.t }} (g)</label><input :id="m.k" v-model.number="form[m.k]" type="number" min="0" step="any" class="inp" /></div></div>
+        <p v-if="kcalMacros" class="aviso" :class="cuadra ? 't-verde' : 't-amarillo'"><Icono :n="cuadra ? 'circle-check' : 'info'" /><span>Estos macronutrientes suman {{ num(kcalMacros) }} kcal<template v-if="form.kcal_objetivo"> de {{ num(form.kcal_objetivo) }}</template>.</span></p>
+        <div class="field"><label for="dt">Notas para el paciente</label><textarea id="dt" v-model="form.notas" class="inp"></textarea></div>
+        <Opcion v-model="form.activa">Dieta activa: sus metas aparecen en el diario del paciente</Opcion>
+        <div class="row g12 end"><button type="button" class="bt sec" @click="cerrarModal">Cancelar</button><button type="submit" class="bt pri" :disabled="guardando"><Icono v-if="guardando" n="loader-circle" class="girar" />{{ guardando ? 'Guardando...' : modal.editando ? 'Guardar cambios' : 'Crear dieta' }}</button></div>
+      </form>
+    </Hoja>
+    <Confirmar :abierta="!!confirmDelete" titulo="Eliminar dieta" :ocupado="eliminando" @cerrar="confirmDelete = null" @aceptar="confirmarEliminar">Se eliminará <b>{{ confirmDelete?.nombre }}</b>. No se puede deshacer.</Confirmar>
   </div>
 </template>
 
@@ -189,7 +39,15 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
 import { supabase } from '@/services/supabase'
+import { num } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
+import Icono from '@/components/Icono.vue'
+import Hoja from '@/components/Hoja.vue'
+import Vacio from '@/components/Vacio.vue'
+import Dieta from '@/components/Dieta.vue'
+import Opcion from '@/components/Opcion.vue'
+import Buscador from '@/components/Buscador.vue'
+import Confirmar from '@/components/Confirmar.vue'
 
 const store = useUserStore()
 const toast = reactive({ show: false, message: '', type: 'success' })
@@ -210,6 +68,13 @@ const formBase = () => ({
   notas: '', activa: true,
 })
 const form = reactive(formBase())
+
+const MACROS = [
+  { k: 'prot_g', t: 'Proteína' }, { k: 'carbs_g', t: 'Carbohidratos' },
+  { k: 'grasas_g', t: 'Grasas' }, { k: 'fibra_g', t: 'Fibra' },
+]
+const kcalMacros = computed(() => Math.round((form.prot_g || 0) * 4 + (form.carbs_g || 0) * 4 + (form.grasas_g || 0) * 9))
+const cuadra = computed(() => !form.kcal_objetivo || Math.abs(kcalMacros.value - form.kcal_objetivo) <= form.kcal_objetivo * 0.05)
 
 function showToast(msg, type = 'success') {
   toast.show = false
@@ -276,8 +141,10 @@ async function guardar() {
   guardando.value = true
   showToast('Guardando...', 'loading')
   try {
+    const vacios = Object.fromEntries(['kcal_objetivo', 'duracion_dias', ...MACROS.map(m => m.k)].map(k => [k, form[k] === '' ? null : form[k]]))
     const payload = {
       ...form,
+      ...vacios,
       nombre: form.nombre.trim(),
       descripcion: form.descripcion.trim() || null,
       notas: form.notas.trim() || null,
@@ -291,7 +158,7 @@ async function guardar() {
       ;({ error } = await supabase.from('dietas').insert(payload))
     }
     if (error) throw error
-    showToast(modal.editando ? 'Dieta actualizada ✅' : 'Dieta creada ✅', 'success')
+    showToast(modal.editando ? 'Dieta actualizada' : 'Dieta creada', 'success')
     cerrarModal(); cargar()
   } catch (e) {
     showToast('Error: ' + e.message, 'error')
@@ -323,80 +190,4 @@ async function confirmarEliminar() {
 onMounted(cargar)
 </script>
 
-<style scoped>
-.dietas-page { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.page-header h2 { font-size: 22px; font-weight: 800; }
-.page-header p  { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
-
-.filters-row { display: flex; gap: 10px; }
-.filters-row .input { flex: 1; }
-.select-sm { flex: 0 0 200px; font-size: 13px; }
-
-.loading-card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 40px; }
-.spinner-lg { width: 40px; height: 40px; border: 4px solid var(--gray-200); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.empty-card { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 40px 24px; }
-.empty-icon { font-size: 48px; }
-.empty-card h3 { font-size: 18px; font-weight: 700; }
-.empty-card p  { font-size: 14px; color: var(--text-secondary); }
-
-.dietas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-.dieta-card { display: flex; flex-direction: column; gap: 12px; }
-.dc-header { display: flex; align-items: flex-start; gap: 12px; }
-.dc-icon { font-size: 28px; flex-shrink: 0; }
-.dc-info { flex: 1; min-width: 0; }
-.dc-info h4 { font-size: 15px; font-weight: 700; color: var(--text-primary); }
-.dc-paciente { font-size: 12px; color: var(--text-muted); margin-top: 2px; display: block; }
-.dc-badge { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 99px; flex-shrink: 0; }
-.dc-badge.activa   { background: var(--green-light); color: var(--green-dark); }
-.dc-badge.inactiva { background: var(--gray-100);    color: var(--gray-400); }
-
-.dc-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
-.dc-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.dc-stat { background: var(--bg-elevated); border-radius: var(--radius-sm); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.dc-stat-val { font-size: 14px; font-weight: 700; color: var(--text-primary); }
-.dc-stat-lbl { font-size: 10px; color: var(--text-muted); }
-
-.dc-notas { font-size: 12px; color: var(--text-muted); background: var(--bg-elevated); border-radius: var(--radius-sm); padding: 8px 12px; display: flex; gap: 6px; }
-.dc-actions { display: flex; gap: 8px; border-top: 1px solid var(--border-light); padding-top: 10px; }
-.dc-btn { flex: 1; padding: 8px; background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; cursor: pointer; transition: all .2s; color: var(--text-secondary); }
-.dc-btn:hover { background: var(--green-light); border-color: var(--green); color: var(--green-dark); }
-.dc-btn.danger:hover { background: var(--red-light); border-color: var(--red); color: var(--red); }
-
-/* Modal */
-.modal-overlay { position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,.5); backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; }
-.modal-card { width: 100%; max-width: 560px; background: var(--bg-surface); border-radius: 24px 24px 0 0; display: flex; flex-direction: column; max-height: 92vh; }
-.modal-sm { max-width: 400px; padding: 24px; gap: 16px; border-radius: 24px 24px 0 0; }
-.modal-sm h3 { font-size: 18px; font-weight: 700; }
-.modal-sm p { font-size: 14px; color: var(--text-secondary); }
-.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 0; }
-.modal-head h3 { font-size: 18px; font-weight: 700; }
-.modal-close { background: var(--bg-elevated); border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 14px; }
-.form-scroll { overflow-y: auto; flex: 1; padding: 16px 20px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.span-2 { grid-column: 1 / -1; }
-.textarea { resize: vertical; min-height: 80px; font-family: var(--font); }
-.nutrient-section { background: var(--bg-elevated); border-radius: var(--radius-sm); padding: 10px 12px; margin: 4px 0; }
-.nutrient-title { font-size: 13px; font-weight: 700; color: var(--text-secondary); }
-.activa-field { margin-top: 4px; }
-.activa-label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-secondary); }
-.activa-label input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); cursor: pointer; }
-.modal-footer { display: flex; gap: 10px; padding: 14px 20px 20px; border-top: 1px solid var(--border-light); }
-.modal-footer .btn { flex: 1; }
-.confirm-btns { display: flex; gap: 10px; margin-top: 4px; }
-.confirm-btns .btn { flex: 1; }
-.btn-danger { background: var(--red); color: white; border: none; }
-.btn-danger:hover { background: #d93749; }
-.spinner-sm { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: white; border-radius: 50%; animation: spin .7s linear infinite; }
-.modal-enter-active, .modal-leave-active { transition: opacity .3s; }
-.modal-enter-from, .modal-leave-to { opacity: 0; }
-@media (max-width: 600px) {
-  .filters-row { flex-direction: column; }
-  .select-sm { flex: unset; }
-  .dietas-grid { grid-template-columns: 1fr; }
-  .form-grid { grid-template-columns: 1fr; }
-  .span-2 { grid-column: 1; }
-}
-</style>
+<style scoped>.abajo { margin-top: auto; } .par { align-items: stretch; }</style>

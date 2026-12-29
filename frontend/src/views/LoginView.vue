@@ -1,66 +1,35 @@
 <template>
-  <div class="auth-page">
+  <div class="ent">
     <StatusToast :show="toast.show" :message="toast.message" :type="toast.type" />
-
-    <!-- Hero -->
-    <div class="auth-hero">
-      <div class="hero-blob"></div>
-      <div class="hero-content">
-        <div class="app-logo">🚦</div>
-        <h1 class="app-title">FoodLight</h1>
-        <p class="app-subtitle">Tu guía nutricional personalizada</p>
+    <section class="izq">
+      <Logo :s="36" />
+      <div class="col g24 msj">
+        <h1>Sabe qué puedes comer, según tu salud</h1>
+        <ul class="col g16 solo-pc">
+          <li v-for="(texto, color) in NIVELES" :key="color" class="row g12"><Forma :color="color" :s="30" />{{ texto }}</li>
+        </ul>
       </div>
-    </div>
-
-    <!-- Card -->
-    <div class="auth-card">
-      <h2 class="form-title">Iniciar sesión</h2>
-
-      <form @submit.prevent="handleLogin" novalidate>
-        <div class="form-fields">
-          <div class="field">
-            <label for="email">Correo electrónico</label>
-            <input
-              id="email" v-model="form.email" type="email"
-              class="input" :class="{ 'input-error': errors.email }"
-              placeholder="tu@correo.com"
-              autocomplete="email"
-              @blur="validateField('email')"
-            />
-            <span v-if="errors.email" class="field-error">{{ errors.email }}</span>
-          </div>
-
-          <div class="field">
-            <label for="password">Contraseña</label>
-            <div class="input-group">
-              <input
-                id="password" v-model="form.password"
-                :type="showPass ? 'text' : 'password'"
-                class="input" :class="{ 'input-error': errors.password }"
-                placeholder="••••••••"
-                autocomplete="current-password"
-                @blur="validateField('password')"
-              />
-              <button type="button" class="eye-btn" @click="showPass = !showPass"
-                :aria-label="showPass ? 'Ocultar' : 'Mostrar'">
-                {{ showPass ? '🙈' : '👁️' }}
-              </button>
-            </div>
-            <span v-if="errors.password" class="field-error">{{ errors.password }}</span>
-          </div>
+    </section>
+    <section class="der">
+      <form class="col g20 caja" novalidate @submit.prevent="handleLogin">
+        <h2>Iniciar sesión</h2>
+        <div class="field">
+          <label for="email">Correo electrónico</label>
+          <input id="email" v-model="form.email" type="email" class="inp" :class="{ mal: errors.email }" autocomplete="email" @blur="validateField('email')" />
+          <span v-if="errors.email" class="hp errt">{{ errors.email }}</span>
         </div>
-
-        <button type="submit" class="btn btn-primary btn-full" :disabled="loading">
-          <span v-if="loading" class="spinner-sm"></span>
-          {{ loading ? 'Verificando...' : 'Entrar' }}
-        </button>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <div class="con-ic">
+            <input id="password" v-model="form.password" :type="showPass ? 'text' : 'password'" class="inp clave" :class="{ mal: errors.password }" autocomplete="current-password" @blur="validateField('password')" />
+            <button type="button" class="ib" :aria-label="showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'" @click="showPass = !showPass"><Icono :n="showPass ? 'eye-off' : 'eye'" /></button>
+          </div>
+          <span v-if="errors.password" class="hp errt">{{ errors.password }}</span>
+        </div>
+        <button type="submit" class="bt pri w" :disabled="loading"><Icono v-if="loading" n="loader-circle" class="girar" />{{ loading ? 'Entrando...' : 'Entrar' }}</button>
+        <p>¿No tienes cuenta? <router-link to="/register" class="liga">Regístrate</router-link></p>
       </form>
-
-      <div class="demo-hint">
-        <span>¿Primera vez?</span>
-        <router-link to="/register" class="link-green">Crea tu cuenta</router-link>
-      </div>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -69,6 +38,10 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/userStore'
 import StatusToast from '@/components/StatusToast.vue'
+import Icono from '@/components/Icono.vue'
+import Logo from '@/components/Logo.vue'
+import Forma from '@/components/Forma.vue'
+import { NIVELES } from '@/utils/etiquetas'
 
 const router  = useRouter()
 const store   = useUserStore()
@@ -105,7 +78,7 @@ async function handleLogin() {
 
   try {
     await store.login(form.email, form.password)
-    showToast('¡Bienvenido de vuelta! 🎉', 'success')
+    showToast('Sesión iniciada', 'success')
     await new Promise(r => setTimeout(r, 500))
 
     // ── Redirección por rol ──────────────────────────────────────
@@ -132,58 +105,14 @@ function translateError(msg) {
 </script>
 
 <style scoped>
-.auth-page {
-  min-height: 100dvh;
-  display: flex; flex-direction: column;
-  background: var(--bg-page);
+.ent { min-height: 100dvh; display: grid; grid-template-columns: 1fr 1fr; background: var(--sf); }
+.izq { background: var(--side); color: #fff; padding: 48px 64px; display: flex; flex-direction: column; }
+.msj { margin: auto 0; max-width: 520px; font-size: 18px; } .msj h1 { font-size: 44px; line-height: 52px; }
+.der { display: flex; align-items: center; justify-content: center; padding: 32px 24px; }
+.caja { width: 100%; max-width: 420px; } .clave { padding-left: 14px !important; padding-right: 48px; }
+@media (max-width: 899px) {
+  .ent { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .izq { padding: 28px 20px 32px; gap: 24px; } .msj h1 { font-size: 28px; line-height: 34px; }
+  .der { align-items: flex-start; padding: 28px 16px; }
 }
-.auth-hero {
-  position: relative; overflow: hidden;
-  background: linear-gradient(135deg, #00C896 0%, #4361EE 100%);
-  padding: 60px 24px 80px;
-  display: flex; align-items: center; justify-content: center;
-}
-.hero-blob {
-  position: absolute; top: -40px; right: -60px;
-  width: 200px; height: 200px;
-  background: rgba(255,255,255,.1); border-radius: 50%;
-}
-.hero-content { text-align: center; position: relative; }
-.app-logo     { font-size: 56px; line-height: 1; margin-bottom: 12px; }
-.app-title    { font-size: 36px; font-weight: 800; color: white; letter-spacing: -.5px; }
-.app-subtitle { font-size: 16px; color: rgba(255,255,255,.85); margin-top: 6px; }
-
-.auth-card {
-  flex: 1;
-  background: var(--bg-surface);
-  border-radius: 28px 28px 0 0;
-  margin-top: -24px;
-  padding: 32px 24px;
-  display: flex; flex-direction: column; gap: 20px;
-  box-shadow: 0 -4px 30px rgba(0,0,0,.08);
-  transition: background .3s;
-}
-.form-title  { font-size: 22px; font-weight: 700; color: var(--text-primary); }
-.form-fields { display: flex; flex-direction: column; gap: 16px; }
-
-.input-group            { position: relative; }
-.input-group .input     { padding-right: 48px; width: 100%; }
-.eye-btn {
-  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
-  background: none; border: none; cursor: pointer; font-size: 18px; padding: 0;
-}
-
-.demo-hint {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 14px; color: var(--text-muted); justify-content: center;
-}
-.link-green { color: var(--green); font-weight: 600; text-decoration: none; }
-.link-green:hover { text-decoration: underline; }
-
-.spinner-sm {
-  width: 16px; height: 16px;
-  border: 2px solid rgba(255,255,255,.4); border-top-color: white;
-  border-radius: 50%; animation: spin .7s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
 </style>
