@@ -27,8 +27,8 @@
 import { ref, computed, reactive, watch, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
 import { useRoute } from 'vue-router'
-import { supabase } from '@/services/supabase'
-import { fechaLocal } from '@/utils/fecha'
+import { api } from '@/services/api'
+import { edad, fechaLocal } from '@/utils/fecha'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 import Vacio from '@/components/Vacio.vue'
@@ -112,47 +112,22 @@ const tdee = computed(() => {
 
 
 async function cargarPacientes() {
-  const uid = store.authUser?.id
-  if (!uid) return
-  const { data } = await supabase
-    .from('profiles')
-    .select('id, nombre')
-    .eq('especialista_id', uid)
-    .eq('especialista', false)
-    .order('nombre')
-  pacientes.value = data || []
+  try {
+    pacientes.value = await api.get('pacientes')
+  } catch (e) {
+    showToast(e.message, 'error')
+  }
 }
 
 async function onCambioPaciente() {
   if (!pacienteSeleccionado.value) { pacienteInfo.value = null; stats.value = null; return }
-  await cargarInfoPaciente()
+  cargarInfoPaciente()
   await cargarDatos()
 }
 
-async function cargarInfoPaciente() {
-  const uid = pacienteSeleccionado.value
-  const [{ data: p }, { data: conds }, { data: dietasData }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
-    supabase.from('usuario_condiciones')
-      .select('condicion_id, activa, condiciones_medicas(clave)')
-      .eq('usuario_id', uid).eq('activa', true),
-    supabase.from('dietas').select('*').eq('paciente_id', uid).eq('activa', true)
-      .order('created_at', { ascending: false }).limit(1).maybeSingle(),
-  ])
-
-  const condiciones = {}
-  for (const c of conds || []) condiciones[c.condiciones_medicas.clave] = true
-  const dieta = dietasData || null
-
-  let edad = null
-  if (p?.fecha_nacimiento) {
-    const [y, m, d] = p.fecha_nacimiento.split('-').map(Number)
-    const hoyDate = new Date()
-    edad = hoyDate.getFullYear() - y
-    if (new Date(hoyDate.getFullYear(), m - 1, d) > hoyDate) edad--
-  }
-
-  pacienteInfo.value = { ...p, _condiciones: condiciones, _edad: edad, _dieta: dieta }
+function cargarInfoPaciente() {
+  const p = pacientes.value.find(p => p.id === pacienteSeleccionado.value)
+  pacienteInfo.value = { ...p, _condiciones: p.condiciones, _edad: edad(p.fecha_nacimiento), _dieta: p.dieta }
 }
 
 async function cargarDatos() {
@@ -161,15 +136,8 @@ async function cargarDatos() {
   cargando.value = true
   stats.value = null
   try {
-    const { data, error } = await supabase
-      .from('diario_alimenticio')
-      .select('*')
-      .eq('user_id', pacienteSeleccionado.value)
-      .gte('fecha', inicio)
-      .lte('fecha', fin)
-      .order('fecha')
-    if (error) throw error
-    stats.value = data?.length ? calcularStats(data, inicio, fin) : null
+    const data = await api.get(`pacientes/${pacienteSeleccionado.value}/diario?desde=${inicio}&hasta=${fin}`)
+    stats.value = data.length ? calcularStats(data, inicio, fin) : null
   } catch (e) {
     showToast('No se pudieron cargar los datos: ' + e.message, 'error')
   } finally {

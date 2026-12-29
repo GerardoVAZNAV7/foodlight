@@ -14,3 +14,12 @@ export function porciones(alimento, cantidad, u) {
   if (pide === 'g' || pide === 'ml') return cant / (parseFloat(alimento.peso_neto_g) || 100)
   return cant // medida sin equivalencia en el catálogo: se cuenta como una porción
 }
+
+const CAMPOS = { kcal: 'energia_kcal', prot: 'proteina_g', carbs: 'hidratos_carbono_g', grasas: 'lipidos_g', fibra: 'fibra_g', sodio: 'sodio_mg', azucar: 'azucar_g' }
+
+/** Total de la receta completa, o null si no tiene ingredientes. */
+export function nutricionReceta(receta) {
+  if (!receta.ingredientes.length) return null
+  return Object.fromEntries(Object.entries(CAMPOS).map(([k, campo]) => [k, Math.round(10 * receta.ingredientes.reduce((s, i) =>
+    s + (parseFloat(i.alimento[campo]) || 0) * porciones(i.alimento, i.cantidad, i.unidad), 0)) / 10]))
+}

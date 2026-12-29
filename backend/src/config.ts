@@ -10,7 +10,7 @@ export function leerConfig() {
     authSecret: requerida('BETTER_AUTH_SECRET'),
     backendUrl: requerida('BACKEND_URL'),
     frontendUrl: requerida('FRONTEND_URL'),
-    puerto: Number(process.env.PORT ?? 3000),
+    puerto: Number(process.env.PORT ?? 3001),
     brevo: {
       apiKey: requerida('BREVO_API_KEY'),
       remitente: {

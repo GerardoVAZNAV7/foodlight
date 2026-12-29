@@ -31,7 +31,7 @@
         </div>
         <h3>Contenido por porción</h3>
         <div class="campos"><div v-for="c in CAMPOS" :key="c.k" class="field"><label :for="c.k">{{ c.t }}</label><input :id="c.k" v-model.number="form[c.k]" type="number" min="0" step="any" class="inp" /></div></div>
-        <Opcion v-model="form.contiene_gluten" icono="wheat">Contiene gluten</Opcion>
+        <div class="field"><label for="fg">Gluten</label><select id="fg" v-model="form.contiene_gluten" class="inp"><option :value="null">Sin información</option><option :value="true">Contiene gluten</option><option :value="false">Sin gluten</option></select></div>
         <div class="row g12 end"><button type="button" class="bt sec" @click="cerrarModal">Cancelar</button><button type="submit" class="bt pri" :disabled="guardando"><Icono v-if="guardando" n="loader-circle" class="girar" />{{ guardando ? 'Guardando...' : modal.editando ? 'Guardar cambios' : 'Crear alimento' }}</button></div>
       </form>
     </Hoja>
@@ -41,14 +41,13 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { useFoodData } from '@/composables/useFoodData'
 import { num } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 import Hoja from '@/components/Hoja.vue'
 import Vacio from '@/components/Vacio.vue'
-import Opcion from '@/components/Opcion.vue'
 import Buscador from '@/components/Buscador.vue'
 import Confirmar from '@/components/Confirmar.vue'
 
@@ -82,7 +81,7 @@ const formBase = () => ({
   hidratos_carbono_g: null, azucar_g: null, fibra_g: null,
   sodio_mg: null, colesterol_mg: null,
   indice_glucemico: null, carga_glucemica: null,
-  contiene_gluten: false,
+  contiene_gluten: null,
 })
 
 const form = reactive(formBase())
@@ -108,12 +107,12 @@ watch([busqueda, grupoFiltro], () => { pagina.value = 1 })
 async function cargar() {
   loading.value = true
   try {
-    const [als, { data: grps }] = await Promise.all([
+    const [als, grps] = await Promise.all([
       getAlimentos(true),
-      supabase.from('grupos_alimentos').select('*').order('nombre'),
+      api.get('grupos-alimentos'),
     ])
     alimentos.value = als
-    grupos.value = grps || []
+    grupos.value = grps
   } catch (e) {
     showToast('No se pudieron cargar los alimentos: ' + e.message, 'error')
   } finally {
@@ -141,7 +140,7 @@ function abrirModal(alimento = null) {
       colesterol_mg: alimento.colesterol_mg ?? null,
       indice_glucemico: alimento.indice_glucemico ?? null,
       carga_glucemica: alimento.carga_glucemica ?? null,
-      contiene_gluten: alimento.contiene_gluten || false,
+      contiene_gluten: alimento.contiene_gluten,
     })
     modal.editando = true
     modal.id = alimento.id
@@ -163,13 +162,7 @@ async function guardar() {
   try {
     const payload = { ...form, nombre: form.nombre.trim() }
     for (const { k } of CAMPOS) if (payload[k] === '') payload[k] = null
-    let error
-    if (modal.editando) {
-      ;({ error } = await supabase.from('alimentos').update(payload).eq('id', modal.id))
-    } else {
-      ;({ error } = await supabase.from('alimentos').insert(payload))
-    }
-    if (error) throw error
+    await (modal.editando ? api.put(`alimentos/${modal.id}`, payload) : api.post('alimentos', payload))
     showToast(modal.editando ? 'Alimento actualizado' : 'Alimento creado', 'success')
     cerrarModal()
     cargar()
@@ -184,8 +177,7 @@ async function confirmarEliminar() {
   if (!confirmDelete.value) return
   eliminando.value = true
   try {
-    const { error } = await supabase.from('alimentos').delete().eq('id', confirmDelete.value.id)
-    if (error) throw error
+    await api.del(`alimentos/${confirmDelete.value.id}`)
     showToast('Alimento eliminado', 'info')
     confirmDelete.value = null
     cargar()

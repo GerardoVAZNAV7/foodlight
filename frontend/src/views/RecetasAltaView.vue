@@ -55,7 +55,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { useFoodData } from '@/composables/useFoodData'
 import { COMIDAS, num } from '@/utils/etiquetas'
 import { porciones } from '@/utils/nutricion'
@@ -168,8 +168,7 @@ async function cargarAlimentos() {
 }
 
 async function cargarReceta(id) {
-  const { data: rec } = await supabase.from('recetas').select('*').eq('id', id).single()
-  if (!rec) return
+  const rec = await api.get(`recetas/${id}`)
   editando.value = true
   recetaId.value = rec.id
   form.nombre = rec.nombre || ''
@@ -181,25 +180,13 @@ async function cargarReceta(id) {
   form.imagen_url = rec.imagen_url || ''
   form.activa = rec.activa !== false
 
-  const { data: ings } = await supabase
-    .from('receta_ingredientes')
-    .select('*')
-    .eq('receta_id', id)
-
-  const ids = (ings || []).map(i => i.alimento_id)
-  const { data: alis } = ids.length
-    ? await supabase.from('alimentos').select('*').in('id', ids)
-    : { data: [] }
-  const alimMap = new Map((alis || []).map(a => [a.id, a]))
-
-  for (const ing of ings || []) {
-    const a = alimMap.get(ing.alimento_id)
+  for (const ing of rec.ingredientes) {
     ingredientes.push(crearIngrediente({
-      _alimento: a || null,
+      _alimento: ing.alimento,
       alimento_id: ing.alimento_id,
       cantidad: ing.cantidad,
       unidad: ing.unidad || 'g',
-      notas: ing.notas || a?.nombre || '',
+      notas: ing.notas || ing.alimento.nombre,
     }))
   }
 }
@@ -220,30 +207,15 @@ async function guardar() {
       instrucciones: form.instrucciones.trim() || null,
       imagen_url: form.imagen_url.trim() || null,
       activa: form.activa,
-      updated_at: new Date().toISOString(),
+      ingredientes: ingredientes.map(ing => ({
+        alimento_id: ing.alimento_id,
+        cantidad: ing.cantidad || 0,
+        unidad: ing.unidad || 'g',
+        notas: ing.notas || null,
+      })),
     }
 
-    let newId
-    if (editando.value) {
-      const { error } = await supabase.from('recetas').update(recetaPayload).eq('id', recetaId.value)
-      if (error) throw error
-      newId = recetaId.value
-      await supabase.from('receta_ingredientes').delete().eq('receta_id', newId)
-    } else {
-      const { data, error } = await supabase.from('recetas').insert(recetaPayload).select('id').single()
-      if (error) throw error
-      newId = data.id
-    }
-
-    const ingRows = ingredientes.map(ing => ({
-      receta_id: newId,
-      alimento_id: ing.alimento_id,
-      cantidad: ing.cantidad || 0,
-      unidad: ing.unidad || 'g',
-      notas: ing.notas || null,
-    }))
-    const { error: ingErr } = await supabase.from('receta_ingredientes').insert(ingRows)
-    if (ingErr) throw ingErr
+    await (editando.value ? api.put(`recetas/${recetaId.value}`, recetaPayload) : api.post('recetas', recetaPayload))
 
     showToast(editando.value ? 'Receta actualizada' : 'Receta creada', 'success')
     router.push('/esp/recetas')
@@ -257,7 +229,7 @@ async function guardar() {
 onMounted(async () => {
   cargarAlimentos().catch(e => showToast('No se pudieron cargar los alimentos: ' + e.message, 'error'))
   if (route.params.id) {
-    await cargarReceta(route.params.id)
+    await cargarReceta(route.params.id).catch(e => showToast(e.message, 'error'))
   }
 })
 </script>

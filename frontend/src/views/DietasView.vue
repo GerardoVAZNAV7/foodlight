@@ -38,7 +38,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { num } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
@@ -92,13 +92,10 @@ async function cargar() {
   loading.value = true
   const uid = store.authUser?.id
   try {
-    const [{ data: dietasData }, { data: pacs }] = await Promise.all([
-      supabase.from('dietas').select('*').eq('especialista_id', uid).order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id, nombre').eq('especialista_id', uid).eq('especialista', false).order('nombre'),
-    ])
-    pacientes.value = pacs || []
-    const pacMap = Object.fromEntries((pacs || []).map(p => [p.id, p.nombre]))
-    dietas.value = (dietasData || []).map(d => ({
+    const [dietasData, pacs] = await Promise.all([api.get('dietas'), api.get('pacientes')])
+    pacientes.value = pacs
+    const pacMap = Object.fromEntries(pacs.map(p => [p.id, p.nombre]))
+    dietas.value = dietasData.map(d => ({
       ...d,
       _paciente_nombre: d.paciente_id ? (pacMap[d.paciente_id] || 'Paciente no encontrado') : null,
     }))
@@ -149,15 +146,8 @@ async function guardar() {
       descripcion: form.descripcion.trim() || null,
       notas: form.notas.trim() || null,
       paciente_id: form.paciente_id || null,
-      especialista_id: store.authUser.id,
     }
-    let error
-    if (modal.editando) {
-      ;({ error } = await supabase.from('dietas').update(payload).eq('id', modal.id))
-    } else {
-      ;({ error } = await supabase.from('dietas').insert(payload))
-    }
-    if (error) throw error
+    await (modal.editando ? api.patch(`dietas/${modal.id}`, payload) : api.post('dietas', payload))
     showToast(modal.editando ? 'Dieta actualizada' : 'Dieta creada', 'success')
     cerrarModal(); cargar()
   } catch (e) {
@@ -168,17 +158,19 @@ async function guardar() {
 }
 
 async function toggleActiva(d) {
-  const { error } = await supabase.from('dietas').update({ activa: !d.activa }).eq('id', d.id)
-  if (!error) { showToast(d.activa ? 'Dieta pausada' : 'Dieta activada', 'info'); cargar() }
-  else showToast('Error: ' + error.message, 'error')
+  try {
+    await api.patch(`dietas/${d.id}`, { activa: !d.activa })
+    showToast(d.activa ? 'Dieta pausada' : 'Dieta activada', 'info'); cargar()
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error')
+  }
 }
 
 async function confirmarEliminar() {
   if (!confirmDelete.value) return
   eliminando.value = true
   try {
-    const { error } = await supabase.from('dietas').delete().eq('id', confirmDelete.value.id)
-    if (error) throw error
+    await api.del(`dietas/${confirmDelete.value.id}`)
     showToast('Dieta eliminada', 'info'); confirmDelete.value = null; cargar()
   } catch (e) {
     showToast('Error: ' + e.message, 'error')

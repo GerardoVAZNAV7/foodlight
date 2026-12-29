@@ -18,7 +18,7 @@
 <script setup>
 import { ref, computed, reactive, watch, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { fechaLocal } from '@/utils/fecha'
 import { PADECIMIENTOS } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
@@ -111,16 +111,8 @@ async function cargarDatos() {
   stats.value = null
 
   try {
-    const { data, error } = await supabase
-      .from('diario_alimenticio')
-      .select('*')
-      .eq('user_id', store.authUser.id)
-      .gte('fecha', inicio)
-      .lte('fecha', fin)
-      .order('fecha')
-    if (error) throw error
-
-    stats.value = data?.length ? calcularStats(data, inicio, fin) : null
+    const data = await api.get(`diario?desde=${inicio}&hasta=${fin}`)
+    stats.value = data.length ? calcularStats(data, inicio, fin) : null
   } catch (e) {
     showToast('No se pudieron cargar los datos: ' + e.message, 'error')
   } finally {

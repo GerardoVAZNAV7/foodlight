@@ -155,6 +155,9 @@
           <div v-if="selected.contiene_gluten === true || selected.contiene_gluten === 'TRUE'" class="gluten-warn">
             <Icono n="triangle-alert" :s="16" />Contiene gluten
           </div>
+          <div v-else-if="selected.contiene_gluten === null && activeConditions.celiaquía" class="gluten-warn">
+            <Icono n="triangle-alert" :s="16" />No sabemos si contiene gluten. Revisa la etiqueta.
+          </div>
           <div class="modal-serving">
             <span><Icono n="utensils" :s="16" />Porción sugerida:</span>
             <strong>{{ selected.cantidad_sugerida }} {{ selected.unidad }} ({{ selected.peso_neto_g }}g)</strong>

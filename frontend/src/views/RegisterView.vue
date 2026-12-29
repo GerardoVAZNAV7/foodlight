@@ -15,23 +15,23 @@
       <form v-if="step === 1" class="pn" novalidate @submit.prevent="nextStep1">
         <div class="field">
           <label for="name">Nombre completo</label>
-          <input id="name" v-model="form.name" class="inp" :class="{ mal: errors.name }" autocomplete="name" @blur="validate('name')" />
+          <input id="name" v-model="form.name" class="inp" :class="{ mal: errors.name }" autocomplete="name" @input="errors.name && validate('name')" @blur="validate('name')" />
           <span v-if="errors.name" class="hp errt">{{ errors.name }}</span>
         </div>
         <div class="field">
           <label for="reg-email">Correo electrónico</label>
-          <input id="reg-email" v-model="form.email" type="email" class="inp" :class="{ mal: errors.email }" autocomplete="email" @blur="validate('email')" />
+          <input id="reg-email" v-model="form.email" type="email" class="inp" :class="{ mal: errors.email }" autocomplete="email" @input="errors.email && validate('email')" @blur="validate('email')" />
           <span v-if="errors.email" class="hp errt">{{ errors.email }}</span>
         </div>
         <div class="field">
           <label for="reg-pass">Contraseña</label>
-          <input id="reg-pass" v-model="form.password" type="password" class="inp" :class="{ mal: errors.password }" autocomplete="new-password" @blur="validate('password')" />
+          <input id="reg-pass" v-model="form.password" type="password" class="inp" :class="{ mal: errors.password }" autocomplete="new-password" @input="errors.password && validate('password')" @blur="validate('password')" />
           <template v-if="form.password">
             <div class="prog"><div :style="{ width: strengthPct + '%' }"></div></div>
             <span class="hp">Seguridad: {{ strengthLabel }}</span>
           </template>
           <span v-if="errors.password" class="hp errt">{{ errors.password }}</span>
-          <span v-else-if="!form.password" class="hp">Mínimo 6 caracteres</span>
+          <span v-else-if="!form.password" class="hp">Mínimo 8 caracteres</span>
         </div>
         <button type="submit" class="bt pri w">Continuar</button>
       </form>
@@ -80,7 +80,7 @@
 <script setup>
 import { reactive, ref, computed, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 import Logo from '@/components/Logo.vue'
@@ -112,20 +112,9 @@ const loadingEspecialistas = ref(false)
 async function cargarEspecialistas() {
   loadingEspecialistas.value = true
   try {
-    // Traemos profiles donde especialista = true con su email desde auth (via función o vista)
-    // Como no tenemos acceso directo a auth.users desde el cliente, usamos una consulta
-    // que une profiles con la función RPC o simplemente filtra profiles con especialista=true
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, nombre')
-      .eq('especialista', true)
-      .order('nombre')
-
-    if (!error && data) {
-      especialistas.value = data
-    }
+    especialistas.value = await api.get('especialistas')
   } catch (e) {
-    console.error('Error cargando especialistas:', e)
+    showToast(e.message, 'error')
   } finally {
     loadingEspecialistas.value = false
   }
@@ -163,7 +152,7 @@ function validate(field) {
   }
   if (field === 'password') {
     if (!form.password)                errors.password = 'La contraseña es requerida.'
-    else if (form.password.length < 6) errors.password = 'Mínimo 6 caracteres.'
+    else if (form.password.length < 8) errors.password = 'Mínimo 8 caracteres.'
     else                               errors.password = ''
   }
 }
@@ -202,63 +191,15 @@ async function handleRegister() {
   loading.value = true
   showToast('Creando tu cuenta...', 'loading')
   try {
-    const { data, error } = await supabase.auth.signUp({
-      email: form.email,
-      password: form.password,
-      options: { data: { name: form.name } }
-    })
-    if (error) throw new Error(error.message)
-
-    const userId = data?.user?.id
-
-    // Sin userId = necesita confirmar email
-    if (!userId) { step.value = 4; return }
-
-    // ── Esperar a que la sesión esté activa ──
-    // signUp en Supabase a veces necesita un tick antes de
-    // que auth.uid() esté disponible para las policies RLS
-    await new Promise(r => setTimeout(r, 400))
-
-    const profilePayload = {
-      id:              userId,
-      nombre:          form.name,
-      especialista:    form.especialista === true,
-      especialista_id: form.especialista === false && form.especialista_id
-                         ? form.especialista_id
-                         : null,
-      updated_at: new Date().toISOString(),
-    }
-
-    const { error: pErr } = await supabase
-      .from('profiles')
-      .upsert(profilePayload)
-
-    if (pErr) {
-      // Si falla el upsert de profile, igual continuamos
-      // porque el usuario ya fue creado en auth
-      console.warn('Profile upsert warning:', pErr.message)
-    }
-
-    showToast('Cuenta creada correctamente', 'success')
-    await new Promise(r => setTimeout(r, 500))
-
-    await store.login(form.email, form.password)
-    window.location.href = store.isEspecialista ? '/dashboard' : '/perfil'
-
+    await store.register(form)
+    toast.show = false
+    step.value = 4   // falta abrir el enlace del correo
   } catch (e) {
-    showToast(translateError(e.message), 'error')
+    showToast(e.message, 'error')
     step.value = 1
   } finally {
     loading.value = false
   }
-}
-
-function translateError(msg) {
-  if (msg.includes('already registered'))  return 'Este correo ya está registrado. Inicia sesión.'
-  if (msg.includes('Password should be'))  return 'La contraseña debe tener al menos 6 caracteres.'
-  if (msg.includes('Unable to validate'))  return 'Correo no válido.'
-  if (msg.includes('Too many requests'))   return 'Demasiados intentos. Espera un momento.'
-  return msg
 }
 
 onMounted(() => {

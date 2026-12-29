@@ -28,7 +28,7 @@
 <script setup>
 import { ref, reactive, watch, nextTick, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 
@@ -61,41 +61,12 @@ function showToast(msg, type = 'success') {
 }
 
 async function cargarPerfil() {
-  const uid = store.authUser?.id
-  if (!uid) return
-
+  const datos = store.profile?._raw || {}
+  for (const k of Object.keys(form)) form[k] = datos[k] || ''
   try {
-    const { data } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', uid)
-      .maybeSingle()
-
-    if (data) {
-      form.nombre = data.nombre || ''
-      form.apellido = data.apellido || ''
-      form.especialidad = data.especialidad || ''
-      form.cedula = data.cedula || ''
-      form.telefono = data.telefono || ''
-      form.institucion = data.institucion || ''
-      form.descripcion = data.descripcion || ''
-    }
+    totalPacientes.value = (await api.get('pacientes')).length
   } catch (e) {
-    console.error('Error cargando perfil:', e)
-  }
-
-  // Total de pacientes — sin head:true para evitar problema con RLS
-  try {
-    const { data: pacs } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('especialista_id', uid)
-      .eq('especialista', false)
-
-    totalPacientes.value = pacs?.length || 0
-  } catch (e) {
-    console.error('Error contando pacientes:', e)
-    totalPacientes.value = 0
+    showToast(e.message, 'error')
   }
 
   nextTick(() => { isDirty.value = false })
@@ -107,45 +78,10 @@ async function guardar() {
   saving.value = true
   showToast('Guardando...', 'loading')
   try {
-    // La tabla profiles solo tiene columnas: nombre, especialista, updated_at, etc.
-    // Las columnas extra (apellido, especialidad, cedula, etc.) deben existir en Supabase.
-    const payload = {
-      id: store.authUser.id,
-      nombre: form.nombre.trim(),
-      updated_at: new Date().toISOString(),
-    }
-
-    // Solo incluir campos si la columna existe (opcional: enviar todos y que Supabase ignore los que no existen)
-    const extraFields = {
-      apellido: form.apellido.trim(),
-      especialidad: form.especialidad.trim(),
-      cedula: form.cedula.trim(),
-      telefono: form.telefono.trim(),
-      institucion: form.institucion.trim(),
-      descripcion: form.descripcion.trim().slice(0, 500),
-    }
-
-    // Intentar guardar con todos los campos; si falla, reintentar solo con los básicos
-    const { error } = await supabase
-      .from('profiles')
-      .update({ ...payload, ...extraFields, especialista: true })
-      .eq('id', store.authUser.id)
-
-    if (error) {
-      // Reintentar solo con columnas base si el error es de columna inexistente
-      if (error.message?.includes('column') || error.code === '42703') {
-        const { error: e2 } = await supabase
-          .from('profiles')
-          .update(payload)
-          .eq('id', store.authUser.id)
-        if (e2) throw e2
-      } else {
-        throw error
-      }
-    }
+    const guardado = await api.put('perfil/especialista', Object.fromEntries(Object.entries(form).map(([k, valor]) => [k, valor.trim()])))
 
     // Actualizar store
-    if (store.profile) store.profile.nombre = form.nombre.trim()
+    Object.assign(store.profile, { nombre: guardado.nombre, _raw: guardado })
     isDirty.value = false
     showToast('Perfil guardado', 'success')
   } catch (e) {

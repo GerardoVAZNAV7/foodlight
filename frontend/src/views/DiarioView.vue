@@ -54,7 +54,7 @@
 
     <Hoja :abierta="modal.open" :titulo="'Agregar a ' + comida(modal.tipo).label" @cerrar="cerrarModal">
       <Segmentos :model-value="modal.origen" :opciones="[{ key: 'alimento', label: 'Alimento' }, { key: 'receta', label: 'Receta' }]" nombre="Qué quieres agregar" @update:model-value="switchOrigen" />
-      <Buscador v-model="modal.busqueda" :texto="modal.origen === 'alimento' ? 'Buscar alimento' : 'Buscar receta'" @update:model-value="modal.origen === 'alimento' ? buscarAlimentos() : buscarRecetas()" />
+      <Buscador v-model="modal.busqueda" :texto="modal.origen === 'alimento' ? 'Buscar alimento' : 'Buscar receta'" @update:model-value="modal.origen === 'alimento' && buscarAlimentos()" />
 
       <div v-if="modal.origen === 'alimento' && modal.resultados.length" class="pn np lista">
         <button v-for="a in modal.resultados" :key="a.id" type="button" class="li" :class="{ sel: modal.seleccionado?.id === a.id }" :aria-pressed="modal.seleccionado?.id === a.id" @click="seleccionarAlimento(a)">
@@ -97,9 +97,9 @@
 import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useUserStore } from '@/stores/userStore'
 import { useFoodData } from '@/composables/useFoodData'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { COMIDAS, comida, num } from '@/utils/etiquetas'
-import { porciones } from '@/utils/nutricion'
+import { nutricionReceta } from '@/utils/nutricion'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 import Forma from '@/components/Forma.vue'
@@ -120,11 +120,10 @@ const entradas    = ref([])
 const guardando   = ref(false)
 const toast       = reactive({ show: false, message: '', type: 'success' })
 
-// Mapa de alimentos y favoritas cargados al montar
-const alimentoMap  = ref(new Map())       // por nombre: el diario guarda el nombre
-const alimentoPorId = ref(new Map())      // por id: así los guardan las recetas
-const favoritosIds = ref(new Set())       // IDs de recetas favoritas del usuario
-const favoritasData = ref([])             // Datos completos de recetas favoritas (para el modal)
+// Catálogos cargados al montar
+const alimentos    = ref([])
+const recetas      = ref([])
+const favoritosIds = ref(new Set())
 
 function hoy() {
   const d  = new Date()
@@ -176,67 +175,30 @@ function parseCantidadSugerida(str) {
   }
   return parseFloat(s)
 }
-function getUnidad(nombre) {
-  const a = alimentoMap.value.get(normalizar(nombre))
-  return a?.unidad || 'g'
-}
 
-// ── Cargar mapa de alimentos ────────────────────────────────────────────────
-async function ensureAlimentoMap() {
-  if (alimentoMap.value.size > 0) return
-  const data = await getAlimentos()
-  alimentoMap.value = new Map(data.map(a => [normalizar(a.nombre), a]))
-  alimentoPorId.value = new Map(data.map(a => [a.id, a]))
-}
+const unidades = computed(() => new Map(alimentos.value.map(a => [a.nombre, a.unidad])))   // el diario guarda el nombre
+const getUnidad = nombre => unidades.value.get(nombre) || 'g'
 
-// ── Cargar favoritas del usuario (con datos completos para el modal) ─────────
-async function loadFavoritos() {
-  if (!userId.value) return
-  const { data } = await supabase
-    .from('favoritos_recetas')
-    .select('receta_id, recetas(*)')
-    .eq('usuario_id', userId.value)
-  const rows = data || []
-  favoritosIds.value = new Set(rows.map(f => f.receta_id))
-
-  // Enriquecer con nutrición y color para el modal
-  const recetasBase = rows.map(f => f.recetas).filter(Boolean)
-  const ids = recetasBase.map(r => r.id)
-
-  if (!ids.length) { favoritasData.value = []; return }
-
-  // Ingredientes de las favoritas
-  const { data: ingsData } = await supabase
-    .from('receta_ingredientes')
-    .select('receta_id, cantidad, alimento_id, notas')
-    .in('receta_id', ids)
-
-  const ingPorReceta = {}
-  for (const ing of ingsData || []) {
-    if (!ingPorReceta[ing.receta_id]) ingPorReceta[ing.receta_id] = []
-    ingPorReceta[ing.receta_id].push(ing)
-  }
-
-  // Calcular kcal por porción para cada favorita
-  const enriquecidas = await Promise.all(recetasBase.map(async rec => {
-    const nutricion = await calcularNutricionReceta(rec.id)
-    return {
-      ...rec,
-      _ingredientes:   ingPorReceta[rec.id] || [],
-      _kcalPorPorcion: nutricion ? Math.round(nutricion.kcal / (rec.porciones || 1)) : null,
-      _kcalTotal:      nutricion ? Math.round(nutricion.kcal) : null,
-      _nutricionTotal: nutricion,
-    }
-  }))
-  favoritasData.value = enriquecidas
+// ── Cargar catálogos ────────────────────────────────────────────────────────
+async function cargarCatalogos() {
+  const [as, rs, favoritas] = await Promise.all([getAlimentos(), api.get('recetas'), api.get('favoritos')])
+  alimentos.value = as
+  favoritosIds.value = new Set(favoritas)
+  recetas.value = rs.filter(r => r.activa).map(r => {
+    const total = nutricionReceta(r)
+    return { ...r, _nutricionTotal: total, _kcalPorPorcion: total && Math.round(total.kcal / (r.porciones || 1)) }
+  })
 }
 
 // ── Recetas que muestra el modal: favoritas hasta que se busca algo ─────────
-const recetasModal = computed(() => modal.busqueda.trim() ? modal.resultadosRecetas : favoritasData.value)
+const recetasModal = computed(() => {
+  const q = normalizar(modal.busqueda)
+  return q ? recetas.value.filter(r => normalizar(r.nombre).includes(q)).slice(0, 10) : recetas.value.filter(r => favoritosIds.value.has(r.id))
+})
 const sinResultados = computed(() => {
   const q = modal.busqueda.trim()
   if (modal.origen === 'alimento') return q.length > 1 && !modal.resultados.length ? 'Sin resultados' : ''
-  if (modal.cargandoRecetas || recetasModal.value.length) return ''
+  if (recetasModal.value.length) return ''
   return q ? 'Sin resultados' : 'Escribe el nombre de una receta para buscarla.'
 })
 
@@ -370,11 +332,7 @@ function colorAlimento(a) {
 
 // ── Color semáforo receta (peor ingrediente) ────────────────────────────────
 function colorReceta(receta) {
-  const ings = receta._ingredientes || []
-  const evaluar = (color) => ings.some(ing => {
-    const a = alimentoPorId.value.get(ing.alimento_id)
-    return a && clasificarAlimento(a, condiciones.value) === color
-  })
+  const evaluar = color => receta.ingredientes.some(ing => clasificarAlimento(ing.alimento, condiciones.value) === color)
   if (evaluar('rojo'))     return 'rojo'
   if (evaluar('amarillo')) return 'amarillo'
   return 'verde'
@@ -383,16 +341,16 @@ function colorReceta(receta) {
 // ── Modal ────────────────────────────────────────────────────────────────────
 const modal = reactive({
   open: false, tipo: 'desayuno', origen: 'alimento',
-  busqueda: '', resultados: [], resultadosRecetas: [],
-  cargandoRecetas: false, seleccionado: null,
+  busqueda: '', resultados: [],
+  seleccionado: null,
   cantidad: 100, porciones: 1,
 })
 
 function abrirModal(tipo) {
   Object.assign(modal, {
     open: true, tipo, origen: 'alimento',
-    busqueda: '', resultados: [], resultadosRecetas: [],
-    cargandoRecetas: false, seleccionado: null,
+    busqueda: '', resultados: [],
+    seleccionado: null,
     cantidad: 100, porciones: 1,
   })
 }
@@ -401,112 +359,13 @@ function switchOrigen(o) {
   modal.origen = o
   modal.busqueda = ''
   modal.resultados = []
-  modal.resultadosRecetas = []
   modal.seleccionado = null
-  modal.cargandoRecetas = false
 }
 
 // ── Búsqueda alimentos ───────────────────────────────────────────────────────
-let alimentoTimer = null
 function buscarAlimentos() {
-  clearTimeout(alimentoTimer)
-  alimentoTimer = setTimeout(async () => {
-    const q = modal.busqueda.trim()
-    if (q.length < 2) { modal.resultados = []; return }
-    const { data } = await supabase
-      .from('alimentos')
-      .select('*, grupos_alimentos(nombre)')
-      .ilike('nombre', `%${q}%`)
-      .order('nombre')
-      .limit(10)
-    modal.resultados = (data || []).map(a => ({
-      ...a, grupo_nombre: a.grupos_alimentos?.nombre || 'Otro'
-    }))
-  }, 200)
-}
-
-// ── Nutrición de receta via JOIN ─────────────────────────────────────────────
-async function calcularNutricionReceta(recetaId) {
-  const { data: ings, error } = await supabase
-    .from('receta_ingredientes')
-    .select(`
-      cantidad, unidad,
-      alimentos ( cantidad_sugerida, unidad, energia_kcal, proteina_g, lipidos_g, hidratos_carbono_g,
-                  fibra_g, sodio_mg, azucar_g, peso_neto_g )
-    `)
-    .eq('receta_id', recetaId)
-
-  if (error || !ings?.length) return null
-  const tot = { kcal:0, prot:0, carbs:0, grasas:0, fibra:0, sodio:0, azucar:0 }
-  let encontrados = 0
-  for (const ing of ings) {
-    const a = ing.alimentos; if (!a) continue
-    encontrados++
-    const f = porciones(a, ing.cantidad, ing.unidad)
-    tot.kcal   += (parseFloat(a.energia_kcal)       || 0) * f
-    tot.prot   += (parseFloat(a.proteina_g)         || 0) * f
-    tot.carbs  += (parseFloat(a.hidratos_carbono_g) || 0) * f
-    tot.grasas += (parseFloat(a.lipidos_g)          || 0) * f
-    tot.fibra  += (parseFloat(a.fibra_g)            || 0) * f
-    tot.sodio  += (parseFloat(a.sodio_mg)           || 0) * f
-    tot.azucar += (parseFloat(a.azucar_g)           || 0) * f
-  }
-  if (!encontrados) return null
-  for (const k of Object.keys(tot)) tot[k] = Math.round(tot[k] * 10) / 10
-  return tot
-}
-
-// ── Búsqueda recetas (buscador manual) ──────────────────────────────────────
-let recetaTimer = null
-async function buscarRecetas() {
-  const q = modal.busqueda.trim()
-  if (!q) { modal.resultadosRecetas = []; return }
-  clearTimeout(recetaTimer)
-  recetaTimer = setTimeout(async () => {
-    modal.cargandoRecetas = true
-    modal.resultadosRecetas = []
-    try {
-      await ensureAlimentoMap()
-
-      const { data, error } = await supabase
-        .from('recetas')
-        .select('id, nombre, tiempo_min, porciones, tipo_comida')
-        .ilike('nombre', `%${q}%`)
-        .eq('activa', true)
-        .order('nombre')
-        .limit(10)
-
-      if (error || !data?.length) return
-
-      const ids = data.map(r => r.id)
-      const { data: ingsData } = await supabase
-        .from('receta_ingredientes')
-        .select('receta_id, cantidad, alimento_id, notas')
-        .in('receta_id', ids)
-
-      const ingPorReceta = {}
-      for (const ing of ingsData || []) {
-        if (!ingPorReceta[ing.receta_id]) ingPorReceta[ing.receta_id] = []
-        ingPorReceta[ing.receta_id].push(ing)
-      }
-
-      const recetasConNutricion = await Promise.all(
-        data.map(async rec => {
-          const nutricion = await calcularNutricionReceta(rec.id)
-          return {
-            ...rec,
-            _ingredientes:   ingPorReceta[rec.id] || [],
-            _kcalPorPorcion: nutricion ? Math.round(nutricion.kcal / (rec.porciones || 1)) : null,
-            _kcalTotal:      nutricion ? Math.round(nutricion.kcal) : null,
-            _nutricionTotal: nutricion,
-          }
-        })
-      )
-      modal.resultadosRecetas = recetasConNutricion
-    } finally {
-      modal.cargandoRecetas = false
-    }
-  }, 300)
+  const q = normalizar(modal.busqueda)
+  modal.resultados = q.length < 2 ? [] : alimentos.value.filter(a => normalizar(a.nombre).includes(q)).slice(0, 10)
 }
 
 function seleccionarAlimento(a) {
@@ -538,13 +397,13 @@ const kcalPreviewReceta = computed(() => {
 // ── CRUD Diario ──────────────────────────────────────────────────────────────
 async function cargarEntradas() {
   if (!userId.value) return
-  const { data, error } = await supabase
-    .from('diario_alimenticio')
-    .select('*')
-    .eq('user_id', userId.value)
-    .eq('fecha', fechaActual.value)
-    .order('created_at')
-  if (!error) entradas.value = data || []
+  const fecha = fechaActual.value
+  try {
+    const datos = await api.get(`diario?desde=${fecha}&hasta=${fecha}`)
+    if (fecha === fechaActual.value) entradas.value = datos   // si no, ya se eligió otro día
+  } catch (e) {
+    showToast(e.message, 'error')
+  }
 }
 
 async function guardarEntrada() {
@@ -552,7 +411,7 @@ async function guardarEntrada() {
 
   if (modal.origen === 'alimento' && condiciones.value.celiaquía) {
     const a = modal.seleccionado
-    const tieneGluten = a.contiene_gluten === true || a.contiene_gluten === 't'
+    const tieneGluten = a.contiene_gluten === true
     if (tieneGluten) {
       pedirConfirmacion('Contiene gluten', 'Este alimento contiene gluten. Por tu celiaquía debes evitarlo.')
       return
@@ -570,11 +429,7 @@ async function guardarEntrada() {
 
   if (modal.origen === 'receta' && condiciones.value.celiaquía) {
     const rec = modal.seleccionado
-    const ings = rec._ingredientes || []
-    const tieneGluten = ings.some(ing => {
-      const a = alimentoPorId.value.get(ing.alimento_id)
-      return a && (a.contiene_gluten === true || a.contiene_gluten === 't')
-    })
+    const tieneGluten = rec.ingredientes.some(ing => ing.alimento.contiene_gluten === true)
     if (tieneGluten) {
       pedirConfirmacion('Contiene gluten', 'Esta receta lleva ingredientes con gluten. Por tu celiaquía debes evitarla.')
       return
@@ -598,7 +453,6 @@ async function ejecutarGuardado() {
   guardando.value = true
   try {
     const payload = {
-      user_id:     userId.value,
       fecha:       fechaActual.value,
       tipo_comida: modal.tipo,
       origen:      modal.origen,
@@ -622,7 +476,7 @@ async function ejecutarGuardado() {
         alimento_sodio:  r((parseFloat(a.sodio_mg)           || 0) * fact),
         alimento_azucar: r((parseFloat(a.azucar_g)           || 0) * fact),
         alimento_ig:     parseFloat(a.indice_glucemico) || null,
-        contiene_gluten: a.contiene_gluten === true || a.contiene_gluten === 't',
+        contiene_gluten: a.contiene_gluten,
         color_semaforo:  color,
         cantidad_g:      modal.cantidad,
       })
@@ -649,8 +503,7 @@ async function ejecutarGuardado() {
       })
     }
 
-    const { error } = await supabase.from('diario_alimenticio').insert(payload)
-    if (error) throw error
+    await api.post('diario', payload)
     await cargarEntradas()
     cerrarModal()
     showToast('Agregado al diario', 'success')
@@ -665,10 +518,12 @@ async function ejecutarGuardado() {
 function r(n) { return Math.round(n * 10) / 10 }
 
 async function eliminarEntrada(id) {
-  const { error } = await supabase.from('diario_alimenticio').delete().eq('id', id)
-  if (!error) {
+  try {
+    await api.del(`diario/${id}`)
     entradas.value = entradas.value.filter(e => e.id !== id)
     showToast('Registro eliminado', 'info')
+  } catch (e) {
+    showToast(e.message, 'error')
   }
 }
 
@@ -680,9 +535,8 @@ function showToast(message, type = 'success') {
 watch(fechaActual, cargarEntradas)
 onMounted(async () => {
   if (store.hasProfile) {
-    await ensureAlimentoMap()
-    await loadFavoritos()
     cargarEntradas()
+    cargarCatalogos().catch(e => showToast(e.message, 'error'))
   }
 })
 </script>

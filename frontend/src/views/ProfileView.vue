@@ -73,7 +73,7 @@
               <li v-if="especialistaInfo.cedula" class="row g12"><Icono n="id-card" class="bc" />Cédula {{ especialistaInfo.cedula }}</li>
             </ul>
           </template>
-          <p v-else class="mut">{{ cargandoEspecialista ? 'Cargando...' : 'Aún no tienes un especialista asignado.' }}</p>
+          <p v-else class="mut">Aún no tienes un especialista asignado.</p>
         </section>
 
         <section v-if="store.hasProfile" class="pn">
@@ -90,7 +90,7 @@
 <script setup>
 import { reactive, ref, computed, watch, nextTick } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { ACTIVIDAD, PADECIMIENTOS, iniciales, num } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
@@ -104,8 +104,7 @@ const isDirty = ref(false)
 const toast = reactive({ show: false, message: '', type: 'success' })
 const dietas = ref([])
 const loadingDietas = ref(false)
-const especialistaInfo = ref(null)
-const cargandoEspecialista = ref(false)
+const especialistaInfo = computed(() => store.profile?.especialistaInfo)
 
 const diseases = ['diabetes_t2', 'hipertension', 'celiaquía']
 
@@ -158,7 +157,6 @@ watch(() => store.profile, (p) => {
   form.condiciones.diabetes_t2  = p.condiciones?.diabetes_t2  || false
   nextTick(() => { isDirty.value = false })   // llenar el formulario no cuenta como cambio
   cargarDietas()
-  cargarEspecialista()
 }, { immediate: true })
 
 watch(form, () => { isDirty.value = true }, { deep: true })
@@ -233,30 +231,12 @@ function showToast(msg, type) {
 async function cargarDietas() {
   if (!store.authUser?.id) return
   loadingDietas.value = true
-  const { data } = await supabase
-    .from('dietas')
-    .select('*')
-    .eq('paciente_id', store.authUser.id)
-    .order('created_at', { ascending: false })
-  dietas.value = data || []
-  loadingDietas.value = false
-}
-
-async function cargarEspecialista() {
-  const espId = store.profile?.especialista_id
-  if (!espId) { especialistaInfo.value = null; return }
-  cargandoEspecialista.value = true
   try {
-    const { data } = await supabase
-      .from('profiles')
-      .select('nombre, especialidad, telefono, cedula, institucion, descripcion')
-      .eq('id', espId)
-      .maybeSingle()
-    especialistaInfo.value = data || null
-  } catch {
-    especialistaInfo.value = null
+    dietas.value = await api.get('dietas')
+  } catch (e) {
+    showToast(e.message, 'error')
   } finally {
-    cargandoEspecialista.value = false
+    loadingDietas.value = false
   }
 }
 

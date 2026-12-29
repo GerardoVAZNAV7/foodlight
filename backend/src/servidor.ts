@@ -8,6 +8,7 @@ const config = leerConfig()
 const pool = crearPool(config.databaseUrl)
 const auth = crearAuth({
   database: pool,
+  bd: pool,
   secret: config.authSecret,
   backendUrl: config.backendUrl,
   frontendUrl: config.frontendUrl,

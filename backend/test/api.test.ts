@@ -1,30 +1,13 @@
-import { readFileSync } from 'node:fs'
-import { PGlite } from '@electric-sql/pglite'
-import { memoryAdapter } from 'better-auth/adapters/memory'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cargarCatalogo } from '../db/catalogo.js'
-import { crearApp } from '../src/app.js'
-import { crearAuth } from '../src/auth.js'
-import { correoBrevo, type Correo } from '../src/correo.js'
+import { correoBrevo } from '../src/correo.js'
 import { clasificarAlimento, type Alimento, type Regla } from '../src/semaforo.js'
+import { preparar } from './base.js'
 
-const urls = { backendUrl: 'http://localhost:3000', frontendUrl: 'http://localhost:5173' }
-const pglite = new PGlite({ parsers: { 1700: Number } })
-const bd = { query: <T>(sql: string, valores?: unknown[]) => pglite.query<T>(sql, valores) }
-const correos: Correo[] = []
-let app: Awaited<ReturnType<typeof crearApp>>
-
-beforeAll(async () => {
-  await pglite.exec(readFileSync(new URL('../db/migraciones/001-catalogo.sql', import.meta.url), 'utf8'))
-  await cargarCatalogo(bd)
-  const auth = crearAuth({
-    database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
-    secret: 'secreto-solo-para-pruebas-automaticas-123', ...urls,
-    enviarCorreo: async c => { correos.push(c) },
-  })
-  app = await crearApp({ bd, auth, ...urls })
-}, 60_000)
-afterAll(async () => { await app?.close(); await pglite.close() })
+let e: Awaited<ReturnType<typeof preparar>>
+let app: typeof e.app, bd: typeof e.bd, correos: typeof e.correos
+beforeAll(async () => { e = await preparar(); ({ app, bd, correos } = e) }, 60_000)
+afterAll(() => e?.cerrar())
 
 const pedir = async (url: string) => (await app.inject({ url })).json()
 
@@ -62,8 +45,7 @@ describe('catálogo', () => {
 })
 
 describe('cuentas', () => {
-  const publicar = (url: string, payload: object) =>
-    app.inject({ method: 'POST', url: `/api/auth/${url}`, payload, headers: { origin: urls.frontendUrl } })
+  const publicar = (url: string, payload: object) => e.publicar(url, payload)
   const datos = { email: 'prueba@example.com', password: 'clave-de-prueba' }
 
   it('no deja entrar hasta confirmar el correo', async () => {
@@ -74,7 +56,7 @@ describe('cuentas', () => {
 
     expect(correos[0]).toMatchObject({ para: datos.email })
     expect(correos[0]!.html).not.toContain('<b>')
-    const enlace = new URL(correos[0]!.html.match(/href="([^"]+)"/)![1]!.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)))
+    const enlace = e.enlace(correos[0]!)
     expect((await app.inject({ url: enlace.pathname + enlace.search })).statusCode).toBeLessThan(400)
 
     const entrada = await publicar('sign-in/email', datos)
@@ -83,6 +65,19 @@ describe('cuentas', () => {
     const sesion = await app.inject({ url: '/api/auth/get-session', headers: { cookie } })
     expect(sesion.json().user.email).toBe(datos.email)
     expect((await publicar('sign-in/email', { ...datos, password: 'otra-clave-mala' })).statusCode).toBe(401)
+  })
+
+  it('quien viene de Supabase, sin contraseña, crea una con el enlace del correo', async () => {
+    const [id, email] = ['11111111-1111-4111-8111-111111111111', 'antigua@example.com']
+    await bd.query(`INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") VALUES ($1, 'Antigua', $2, true, now(), now())`, [id, email])
+    expect((await publicar('sign-in/email', { email, password: 'clave-nueva-1' })).statusCode).toBe(401)
+    await publicar('request-password-reset', { email })
+    const enlace = e.enlace(correos.at(-1)!)
+    expect(enlace.pathname).toBe('/restablecer')
+    const token = enlace.searchParams.get('token')!
+    expect((await publicar('reset-password', { token, newPassword: 'clave-nueva-1' })).statusCode).toBe(200)
+    expect((await publicar('sign-in/email', { email, password: 'clave-nueva-1' })).statusCode).toBe(200)
+    expect((await publicar('reset-password', { token, newPassword: 'clave-robada' })).statusCode).toBe(400)
   })
 
   it('manda a Brevo el formato esperado y avisa si falla', async () => {

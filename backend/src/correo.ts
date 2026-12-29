@@ -34,3 +34,15 @@ export function correoConfirmacion(usuario: { email: string; name: string }, enl
 <p>Si no creaste esta cuenta, ignora este mensaje.</p>`,
   }
 }
+
+export function correoContrasena(usuario: { email: string; name: string }, enlace: string): Correo {
+  return {
+    para: usuario.email,
+    nombre: usuario.name.slice(0, 70),
+    asunto: 'Crea tu nueva contraseña de FoodLight',
+    html: `<p>Hola, ${escapar(usuario.name)}:</p>
+<p>Abre este enlace para crear una nueva contraseña. Funciona durante una hora.</p>
+<p><a href="${escapar(enlace)}">Crear mi contraseña</a></p>
+<p>Si no la pediste, ignora este mensaje: tu cuenta sigue igual.</p>`,
+  }
+}

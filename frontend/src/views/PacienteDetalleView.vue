@@ -65,9 +65,9 @@
 <script setup>
 import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { ACTIVIDAD, COMIDAS, POR_IMC, activos, iconoPadecimiento, iniciales, num } from '@/utils/etiquetas'
-import { fechaLocal } from '@/utils/fecha'
+import { edad, fechaLocal } from '@/utils/fecha'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 import Vacio from '@/components/Vacio.vue'
@@ -173,22 +173,17 @@ function showToast(msg, type = 'success') {
 
 async function cargar() {
   loading.value = true
-  const uid = route.params.id
-  const [{ data: p }, { data: conds }, { data: todasConds }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
-    supabase.from('usuario_condiciones').select('condicion_id, activa, condiciones_medicas(clave)').eq('usuario_id', uid).eq('activa', true),
-    supabase.from('condiciones_medicas').select('*').order('nombre'),
-  ])
-  todasCondiciones.value = todasConds || []
-  const condiciones = {}
-  for (const c of conds || []) condiciones[c.condiciones_medicas.clave] = true
-  let edad = null
-  if (p?.fecha_nacimiento) {
-    const [y, m, d] = p.fecha_nacimiento.split('-').map(Number)
-    const hoyDate = new Date(); edad = hoyDate.getFullYear() - y
-    if (new Date(hoyDate.getFullYear(), m - 1, d) > hoyDate) edad--
+  let p, todasConds
+  try {
+    ;[p, todasConds] = await Promise.all([api.get(`pacientes/${route.params.id}`), api.get('condiciones')])
+  } catch (e) {
+    showToast(e.message, 'error')
+    loading.value = false
+    return
   }
-  paciente.value = { ...p, _condiciones: condiciones, _edad: edad }
+  todasCondiciones.value = todasConds
+  const { condiciones } = p
+  paciente.value = { ...p, _condiciones: condiciones, _edad: edad(p.fecha_nacimiento) }
   // Poblar form
   editForm.nombre = p?.nombre || ''
   editForm.fecha_nacimiento = p?.fecha_nacimiento || ''
@@ -197,63 +192,44 @@ async function cargar() {
   editForm.talla_cm = p?.talla_cm || null
   editForm.actividad = String(p?.actividad || '1.375')
   const c = {}
-  for (const cond of todasConds || []) c[cond.clave] = !!condiciones[cond.clave]
+  for (const cond of todasConds) c[cond.clave] = !!condiciones[cond.clave]
   editForm.condiciones = c
   nextTick(() => { isDirty.value = false })
-  await cargarDiario()
-  await cargarDietas()
+  await Promise.all([cargarDiario(), cargarDietas()])
   loading.value = false
 }
 
 async function cargarDiario() {
-  const { data } = await supabase
-    .from('diario_alimenticio')
-    .select('*')
-    .eq('user_id', route.params.id)
-    .eq('fecha', fechaDiario.value)
-    .order('created_at')
-  entradasDiario.value = data || []
+  const fecha = fechaDiario.value
+  try {
+    const datos = await api.get(`pacientes/${route.params.id}/diario?desde=${fecha}&hasta=${fecha}`)
+    if (fecha === fechaDiario.value) entradasDiario.value = datos
+  } catch (e) {
+    showToast(e.message, 'error')
+  }
 }
 
 async function cargarDietas() {
-  const { data } = await supabase
-    .from('dietas')
-    .select('*')
-    .eq('paciente_id', route.params.id)
-    .order('created_at', { ascending: false })
-  dietasPaciente.value = data || []
+  try {
+    dietasPaciente.value = await api.get(`pacientes/${route.params.id}/dietas`)
+  } catch (e) {
+    showToast(e.message, 'error')
+  }
 }
 
 async function guardar() {
   guardando.value = true
   showToast('Guardando...', 'loading')
   try {
-    const { error } = await supabase.from('profiles').update({
+    await api.put(`pacientes/${route.params.id}`, {
       nombre: editForm.nombre.trim(),
       fecha_nacimiento: editForm.fecha_nacimiento || null,
       sexo: editForm.sexo || null,
       peso_kg: editForm.peso_kg || null,
       talla_cm: editForm.talla_cm || null,
       actividad: parseFloat(editForm.actividad) || 1.375,
-      updated_at: new Date().toISOString(),
-    }).eq('id', route.params.id)
-    if (error) throw error
-
-    // Obesidad y sobrepeso salen del IMC
-    const h = parseFloat(editForm.talla_cm) / 100
-    const bmi = parseFloat(editForm.peso_kg) / (h * h)
-    if (bmi) {
-      editForm.condiciones.obesidad = bmi >= 30
-      editForm.condiciones.sobrepeso = bmi >= 25 && bmi < 30
-    }
-    const { error: cErr } = await supabase.from('usuario_condiciones').upsert(
-      todasCondiciones.value.map(cond => ({
-        usuario_id: route.params.id,
-        condicion_id: cond.id,
-        activa: !!editForm.condiciones[cond.clave],
-        fecha_inicio: fechaLocal(),
-      })), { onConflict: 'usuario_id,condicion_id' })
-    if (cErr) throw cErr
+      condiciones: { ...editForm.condiciones },
+    })
     showToast('Cambios guardados', 'success')
     await cargar()
   } catch (e) {

@@ -42,7 +42,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { ICONOS_PADECIMIENTO, NIVELES, iconoPadecimiento, num } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
@@ -97,12 +97,11 @@ const reglasPorCond = computed(() => {
 
 async function cargar() {
   loading.value = true
-  const [{ data: conds }, { data: regs }] = await Promise.all([
-    supabase.from('condiciones_medicas').select('*').order('nombre'),
-    supabase.from('reglas_semaforo').select('*').order('prioridad'),
-  ])
-  condiciones.value = conds || []
-  reglas.value = regs || []
+  try {
+    [condiciones.value, reglas.value] = await Promise.all([api.get('condiciones'), api.get('reglas')])
+  } catch (e) {
+    showToast(e.message, 'error')
+  }
   loading.value = false
 }
 
@@ -133,13 +132,7 @@ async function guardar() {
       icono: form.icono,
       descripcion: form.descripcion.trim() || null,
     }
-    let error
-    if (modal.editando) {
-      ;({ error } = await supabase.from('condiciones_medicas').update(payload).eq('id', modal.id))
-    } else {
-      ;({ error } = await supabase.from('condiciones_medicas').insert(payload))
-    }
-    if (error) throw error
+    await (modal.editando ? api.put(`condiciones/${modal.id}`, payload) : api.post('condiciones', payload))
     showToast(modal.editando ? 'Padecimiento actualizado' : 'Padecimiento creado', 'success')
     cerrarModal()
     cargar()
@@ -154,8 +147,7 @@ async function confirmarEliminar() {
   if (!confirmDelete.value) return
   eliminando.value = true
   try {
-    const { error } = await supabase.from('condiciones_medicas').delete().eq('id', confirmDelete.value.id)
-    if (error) throw error
+    await api.del(`condiciones/${confirmDelete.value.id}`)
     showToast('Padecimiento eliminado', 'info')
     confirmDelete.value = null
     cargar()
@@ -180,7 +172,7 @@ async function guardarRegla() {
   guardandoRegla.value = true
   showToast('Guardando regla...', 'loading')
   try {
-    const { error } = await supabase.from('reglas_semaforo').insert({
+    await api.post('reglas', {
       condicion_id: modalRegla.condId,
       campo_nutriente: reglaForm.campo_nutriente,
       color: reglaForm.color,
@@ -189,7 +181,6 @@ async function guardarRegla() {
       descripcion: reglaForm.descripcion || null,
       prioridad: reglaForm.prioridad || 1,
     })
-    if (error) throw error
     showToast('Regla agregada', 'success')
     modalRegla.open = false
     cargar()
@@ -201,8 +192,12 @@ async function guardarRegla() {
 }
 
 async function eliminarRegla(r) {
-  const { error } = await supabase.from('reglas_semaforo').delete().eq('id', r.id)
-  if (!error) { showToast('Regla eliminada', 'info'); cargar() }
+  try {
+    await api.del(`reglas/${r.id}`)
+    showToast('Regla eliminada', 'info'); cargar()
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error')
+  }
 }
 
 onMounted(cargar)

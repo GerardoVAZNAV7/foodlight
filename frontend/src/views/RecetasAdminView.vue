@@ -20,7 +20,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { COMIDAS, comida } from '@/utils/etiquetas'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
@@ -51,8 +51,7 @@ const recetasFiltradas = computed(() => {
 async function cargar() {
   loading.value = true
   try {
-    const { data } = await supabase.from('recetas').select('*').order('nombre')
-    recetas.value = data || []
+    recetas.value = await api.get('recetas')
   } catch (e) {
     showToast('Error al cargar recetas: ' + e.message, 'error')
   } finally {
@@ -61,18 +60,19 @@ async function cargar() {
 }
 
 async function toggleActiva(r) {
-  const { error } = await supabase.from('recetas').update({ activa: !r.activa }).eq('id', r.id)
-  if (!error) { showToast(r.activa ? 'Receta pausada' : 'Receta activada', 'info'); cargar() }
-  else showToast('Error: ' + error.message, 'error')
+  try {
+    await api.patch(`recetas/${r.id}`, { activa: !r.activa })
+    showToast(r.activa ? 'Receta pausada' : 'Receta activada', 'info'); cargar()
+  } catch (e) {
+    showToast('Error: ' + e.message, 'error')
+  }
 }
 
 async function confirmarEliminar() {
   if (!confirmDelete.value) return
   eliminando.value = true
   try {
-    await supabase.from('receta_ingredientes').delete().eq('receta_id', confirmDelete.value.id)
-    const { error } = await supabase.from('recetas').delete().eq('id', confirmDelete.value.id)
-    if (error) throw error
+    await api.del(`recetas/${confirmDelete.value.id}`)
     showToast('Receta eliminada', 'info')
     confirmDelete.value = null
     cargar()

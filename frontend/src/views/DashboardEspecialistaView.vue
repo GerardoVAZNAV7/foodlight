@@ -35,9 +35,9 @@
 <script setup>
 import { ref, computed, onMounted, reactive } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { PADECIMIENTOS, activos, iniciales, num } from '@/utils/etiquetas'
-import { fechaLocal } from '@/utils/fecha'
+import { edad, fechaLocal } from '@/utils/fecha'
 import StatusToast from '@/components/StatusToast.vue'
 import Icono from '@/components/Icono.vue'
 import Vacio from '@/components/Vacio.vue'
@@ -103,46 +103,13 @@ async function cargarPacientes() {
   loading.value = true
 
   try {
-    const { data: profs } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('especialista_id', userId)
-      .eq('especialista', false)
-      .order('nombre')
-
-    if (!profs?.length) { pacientes.value = []; return }
-
-    const ids = profs.map(p => p.id)
     const hoy = fechaLocal()
-
-    const [{ data: conds }, { data: diario }, { data: dietasData }] = await Promise.all([
-      supabase.from('usuario_condiciones')
-        .select('usuario_id, activa, condiciones_medicas(clave)')
-        .in('usuario_id', ids),
-      supabase.from('diario_alimenticio')
-        .select('*').in('user_id', ids).eq('fecha', hoy).order('created_at'),
-      supabase.from('dietas').select('*').in('paciente_id', ids).eq('activa', true).order('created_at', { ascending: false }),
-    ])
-
-    // Construir mapa de condiciones: solo las activas
-    const condPorPaciente = {}
-    for (const c of conds || []) {
-      if (!c.activa) continue                   // ← filtramos inactivas aquí
-      if (!condPorPaciente[c.usuario_id]) condPorPaciente[c.usuario_id] = {}
-      condPorPaciente[c.usuario_id][c.condiciones_medicas.clave] = true
-    }
+    const [profs, diario] = await Promise.all([api.get('pacientes'), api.get(`pacientes/diario?desde=${hoy}&hasta=${hoy}`)])
 
     const diarioPorPaciente = {}
-    for (const e of diario || []) {
+    for (const e of diario) {
       if (!diarioPorPaciente[e.user_id]) diarioPorPaciente[e.user_id] = []
       diarioPorPaciente[e.user_id].push(e)
-    }
-
-    const dietaPorPaciente = {}
-    for (const d of dietasData || []) {
-      if (d.paciente_id && !dietaPorPaciente[d.paciente_id]) {
-        dietaPorPaciente[d.paciente_id] = d
-      }
     }
 
     pacientes.value = profs.map(p => {
@@ -153,21 +120,14 @@ async function cargarPacientes() {
       for (const e of entradas) {
         if (e.color_semaforo && semaforo[e.color_semaforo] !== undefined) semaforo[e.color_semaforo]++
       }
-      let edad = null
-      if (p.fecha_nacimiento) {
-        const [y, m, d] = p.fecha_nacimiento.split('-').map(Number)
-        const hoyDate = new Date()
-        edad = hoyDate.getFullYear() - y
-        if (new Date(hoyDate.getFullYear(), m - 1, d) > hoyDate) edad--
-      }
       return {
-        ...p, edad,
-        _condiciones: condPorPaciente[p.id] || {},
+        ...p, edad: edad(p.fecha_nacimiento),
+        _condiciones: p.condiciones,
         _entradasHoy: entradas,
         _kcalHoy: entradas.length ? Math.round(kcalHoy) : null,
         _registroHoy: entradas.length > 0,
         _semaforo: entradas.length ? semaforo : null,
-        _dieta: dietaPorPaciente[p.id] || null,
+        _dieta: p.dieta,
       }
     })
   } catch (e) {

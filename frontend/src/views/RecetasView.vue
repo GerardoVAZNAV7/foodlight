@@ -55,8 +55,8 @@
         <section v-if="selectedRecipe.ingredientes.length" class="col g8">
           <h3>Ingredientes</h3>
           <ul class="pn np"><li v-for="ing in selectedRecipe.ingredientes" :key="ing.id" class="li">
-            <Forma v-if="ing._alimento" :color="ingColor(ing)" /><Icono v-else n="info" class="mut" />
-            <span class="fx">{{ ing._alimento?.nombre || ing.notas }}</span><span class="mut">{{ num(ing.cantidad) }} {{ ing.unidad || 'g' }}</span>
+            <Forma v-if="ing.alimento" :color="ingColor(ing)" /><Icono v-else n="info" class="mut" />
+            <span class="fx">{{ ing.alimento?.nombre || ing.notas }}</span><span class="mut">{{ num(ing.cantidad) }} {{ ing.unidad || 'g' }}</span>
           </li></ul>
         </section>
         <section v-if="parsedSteps(selectedRecipe.instrucciones).length" class="col g8">
@@ -71,7 +71,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useUserStore } from '@/stores/userStore'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 import { useFoodData } from '@/composables/useFoodData'
 import { COMIDAS, activos, comida, num } from '@/utils/etiquetas'
 import Icono from '@/components/Icono.vue'
@@ -83,7 +83,7 @@ import Segmentos from '@/components/Segmentos.vue'
 import Padecimiento from '@/components/Padecimiento.vue'
 
 const store = useUserStore()
-const { getAlimentos, clasificarAlimento } = useFoodData()
+const { clasificarAlimento } = useFoodData()
 
 const mealTab       = ref('desayuno')
 const selectedRecipe = ref(null)
@@ -115,8 +115,8 @@ const visibles = computed(() =>
 
 // ── Color semáforo de un ingrediente ───────────────────────────────────────
 function ingColor(ing) {
-  if (!ing._alimento) return 'verde'
-  return clasificarAlimento(ing._alimento, store.profile?.condiciones || {})
+  if (!ing.alimento) return 'verde'
+  return clasificarAlimento(ing.alimento, store.profile?.condiciones || {})
 }
 
 // ── Color de la receta: el de su peor ingrediente ──────────────────────────
@@ -129,11 +129,7 @@ function colorReceta(receta) {
 async function loadFavoritos() {
   const userId = store.authUser?.id
   if (!userId) return
-  const { data } = await supabase
-    .from('favoritos_recetas')
-    .select('receta_id')
-    .eq('usuario_id', userId)
-  favoritosIds.value = new Set((data || []).map(f => f.receta_id))
+  favoritosIds.value = new Set(await api.get('favoritos'))
 }
 
 // ── Toggle favorito ─────────────────────────────────────────────────────────
@@ -142,22 +138,16 @@ async function toggleFavorito(recipe) {
   if (!userId) return
   const isFav = favoritosIds.value.has(recipe.id)
 
-  // Optimistic update
-  const newSet = new Set(favoritosIds.value)
-  if (isFav) {
-    newSet.delete(recipe.id)
-    favoritosIds.value = newSet
-    await supabase
-      .from('favoritos_recetas')
-      .delete()
-      .eq('usuario_id', userId)
-      .eq('receta_id', recipe.id)
-  } else {
-    newSet.add(recipe.id)
-    favoritosIds.value = newSet
-    await supabase
-      .from('favoritos_recetas')
-      .insert({ usuario_id: userId, receta_id: recipe.id })
+  // Se marca de inmediato y se regresa si no se pudo guardar
+  const antes = favoritosIds.value
+  const newSet = new Set(antes)
+  if (isFav) newSet.delete(recipe.id)
+  else newSet.add(recipe.id)
+  favoritosIds.value = newSet
+  try {
+    await (isFav ? api.del(`favoritos/${recipe.id}`) : api.put(`favoritos/${recipe.id}`))
+  } catch {
+    favoritosIds.value = antes
   }
 }
 
@@ -169,42 +159,7 @@ async function loadRecetas(tipo) {
   ocultas.value = 0
 
   try {
-    const { data: recetasData, error: recetasErr } = await supabase
-      .from('recetas')
-      .select('*')
-      .eq('activa', true)
-      .eq('tipo_comida', tipo)
-      .order('id')
-
-    if (recetasErr) throw recetasErr
-    if (!recetasData?.length) return
-
-    const ids = recetasData.map(r => r.id)
-    const { data: ingredientesData, error: ingErr } = await supabase
-      .from('receta_ingredientes')
-      .select('*')
-      .in('receta_id', ids)
-      .order('id')
-
-    if (ingErr) throw ingErr
-
-    const alimentos = new Map((await getAlimentos()).map(a => [a.id, a]))
-
-    // Enriquecer ingredientes con su alimento
-    const ingEnriquecidos = (ingredientesData || []).map(ing => ({ ...ing, _alimento: alimentos.get(ing.alimento_id) || null }))
-
-    // Agrupar por receta
-    const ingPorReceta = {}
-    for (const ing of ingEnriquecidos) {
-      if (!ingPorReceta[ing.receta_id]) ingPorReceta[ing.receta_id] = []
-      ingPorReceta[ing.receta_id].push(ing)
-    }
-
-    const recetasCombinadas = recetasData.map(r => ({
-      ...r,
-      ingredientes: ingPorReceta[r.id] || [],
-    }))
-
+    const recetasCombinadas = (await api.get('recetas')).filter(r => r.activa && r.tipo_comida === tipo)
     if (tipo !== mealTab.value) return   // ya se eligió otro tiempo de comida
     recetas.value = padecimientos.value.length ? recetasCombinadas.filter(r => colorReceta(r) !== 'rojo') : recetasCombinadas
     ocultas.value = recetasCombinadas.length - recetas.value.length
@@ -233,7 +188,7 @@ function ocultaImagen(e) { e.target.style.display = 'none' }
 
 onMounted(async () => {
   if (store.hasProfile) {
-    await loadFavoritos()
+    loadFavoritos().catch(() => {})
     loadRecetas(mealTab.value)
   }
 })

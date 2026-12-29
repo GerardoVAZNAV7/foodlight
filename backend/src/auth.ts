@@ -1,16 +1,19 @@
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
 import bcrypt from 'bcryptjs'
-import { correoConfirmacion, type EnviarCorreo } from './correo.js'
+import type { BaseDatos } from './bd.js'
+import { correoConfirmacion, correoContrasena, type EnviarCorreo } from './correo.js'
+import { crearPerfil } from './perfiles.js'
 
 interface ConfigAuth {
   database: BetterAuthOptions['database']
+  bd: BaseDatos
   secret: string
   backendUrl: string
   frontendUrl: string
   enviarCorreo: EnviarCorreo
 }
 
-export function crearAuth({ database, secret, backendUrl, frontendUrl, enviarCorreo }: ConfigAuth) {
+export function crearAuth({ database, bd, secret, backendUrl, frontendUrl, enviarCorreo }: ConfigAuth) {
   return betterAuth({
     database,
     secret,
@@ -24,11 +27,19 @@ export function crearAuth({ database, secret, backendUrl, frontendUrl, enviarCor
       minPasswordLength: 8,
       // bcrypt solo considera 72 bytes.
       maxPasswordLength: 72,
-      // Supabase guarda bcrypt; así los usuarios podrán conservar su contraseña.
       password: {
         hash: contrasena => bcrypt.hash(contrasena, 10),
         verify: ({ hash, password }) => bcrypt.compare(password, hash),
       },
+      // También sirve para quien viene de Supabase y todavía no tiene contraseña aquí.
+      sendResetPassword: async ({ user, token }) => {
+        enviarCorreo(correoContrasena(user, `${frontendUrl}/restablecer?token=${encodeURIComponent(token)}`))
+          .catch((e: Error) => console.error('No se pudo enviar el cambio de contraseña:', e.message))
+      },
+      revokeSessionsOnPasswordReset: true,
+    },
+    databaseHooks: {
+      user: { create: { after: async (user, ctx) => crearPerfil(bd, user.id, user.name, ctx?.body) } },
     },
     emailVerification: {
       sendOnSignUp: true,

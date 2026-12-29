@@ -15,18 +15,19 @@
         <h2>Iniciar sesión</h2>
         <div class="field">
           <label for="email">Correo electrónico</label>
-          <input id="email" v-model="form.email" type="email" class="inp" :class="{ mal: errors.email }" autocomplete="email" @blur="validateField('email')" />
+          <input id="email" v-model="form.email" type="email" class="inp" :class="{ mal: errors.email }" autocomplete="email" @input="errors.email && validateField('email')" @blur="validateField('email')" />
           <span v-if="errors.email" class="hp errt">{{ errors.email }}</span>
         </div>
         <div class="field">
           <label for="password">Contraseña</label>
           <div class="con-ic">
-            <input id="password" v-model="form.password" :type="showPass ? 'text' : 'password'" class="inp clave" :class="{ mal: errors.password }" autocomplete="current-password" @blur="validateField('password')" />
+            <input id="password" v-model="form.password" :type="showPass ? 'text' : 'password'" class="inp clave" :class="{ mal: errors.password }" autocomplete="current-password" @input="errors.password && validateField('password')" @blur="validateField('password')" />
             <button type="button" class="ib" :aria-label="showPass ? 'Ocultar contraseña' : 'Mostrar contraseña'" @click="showPass = !showPass"><Icono :n="showPass ? 'eye-off' : 'eye'" /></button>
           </div>
           <span v-if="errors.password" class="hp errt">{{ errors.password }}</span>
         </div>
         <button type="submit" class="bt pri w" :disabled="loading"><Icono v-if="loading" n="loader-circle" class="girar" />{{ loading ? 'Entrando...' : 'Entrar' }}</button>
+        <router-link to="/restablecer" class="liga">Olvidé mi contraseña</router-link>
         <p>¿No tienes cuenta? <router-link to="/register" class="liga">Regístrate</router-link></p>
       </form>
     </section>
@@ -89,19 +90,12 @@ async function handleLogin() {
     }
 
   } catch (e) {
-    const msg = translateError(e.message)
-    showToast(msg, 'error')
+    showToast(e.message, 'error')
   } finally {
     loading.value = false
   }
 }
 
-function translateError(msg) {
-  if (msg.includes('Invalid login credentials')) return 'Correo o contraseña incorrectos.'
-  if (msg.includes('Email not confirmed'))        return 'Confirma tu correo antes de entrar.'
-  if (msg.includes('Too many requests'))          return 'Demasiados intentos. Espera un momento.'
-  return msg
-}
 </script>
 
 <style scoped>

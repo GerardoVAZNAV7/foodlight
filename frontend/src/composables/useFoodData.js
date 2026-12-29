@@ -1,63 +1,26 @@
-// src/composables/useFoodData.js
 import { ref } from 'vue'
-import { supabase } from '@/services/supabase'
+import { api } from '@/services/api'
 
-// Caché en módulo (shared entre instancias en la misma sesión)
+// El catálogo es igual para todos: se pide una vez por visita.
 let cachedAlimentos = null
-let cacheUserId     = null   // invalida caché si cambia de usuario
 
 export function useFoodData() {
   const loading = ref(false)
   const error   = ref(null)
 
-  /**
-   * Trae todos los alimentos con el nombre del grupo desde Supabase.
-   * Usa caché en memoria para no re-consultar en cada navegación.
-   * @param {boolean} force — forzar recarga ignorando caché
-   */
+  /** Todos los alimentos con el nombre de su grupo. `force` los vuelve a pedir. */
   async function getAlimentos(force = false) {
-    // Obtener sesión actual para validar caché por usuario
-    const { data: { session } } = await supabase.auth.getSession()
-    const userId = session?.user?.id || null
-
-    if (!force && cachedAlimentos && cacheUserId === userId) {
-      return cachedAlimentos
-    }
-
+    if (!force && cachedAlimentos) return cachedAlimentos
     loading.value = true
     error.value   = null
     try {
-      // Supabase entrega máximo 1000 filas por consulta: se pide por partes hasta tener todas
-      const data = []
-      for (let desde = 0; ; desde += 1000) {
-        const { data: parte, error: err } = await supabase
-          .from('alimentos')
-          .select('*, grupos_alimentos(nombre)')
-          .order('nombre').order('id')
-          .range(desde, desde + 999)
-        if (err) throw new Error(err.message)
-        data.push(...parte)
-        if (parte.length < 1000) break
-      }
-
-      cachedAlimentos = data.map(a => ({
-        ...a,
-        grupo_nombre: a.grupos_alimentos?.nombre || 'Otro',
-      }))
-      cacheUserId = userId
-      return cachedAlimentos
+      return cachedAlimentos = await api.get('alimentos/todos')
     } catch (e) {
       error.value = e.message
       throw e
     } finally {
       loading.value = false
     }
-  }
-
-  /** Invalida la caché (útil al cerrar sesión o cambiar perfil) */
-  function clearCache() {
-    cachedAlimentos = null
-    cacheUserId     = null
   }
 
   /**
@@ -68,9 +31,9 @@ export function useFoodData() {
     const flags = { verde: 0, amarillo: 0, rojo: 0 }
 
     if (condiciones.celiaquía) {
-      const gluten = alimento.contiene_gluten
-      if (gluten === true || gluten === 'TRUE' || gluten === 't') flags.rojo++
-      else flags.verde++
+      // null = no se sabe: ante la duda se evita, nunca se da por seguro
+      if (alimento.contiene_gluten === false) flags.verde++
+      else flags.rojo++
     }
 
     if (condiciones.hipertension) {          // ← sin acento
@@ -113,23 +76,5 @@ export function useFoodData() {
     return 'verde'
   }
 
-  /**
-   * Búsqueda directa en Supabase (para el modal del Diario).
-   */
-  async function searchAlimentos(query) {
-    if (!query || query.length < 2) return []
-    const { data, error: err } = await supabase
-      .from('alimentos')
-      .select('*, grupos_alimentos(nombre)')
-      .ilike('nombre', `%${query}%`)
-      .order('nombre')
-      .limit(20)
-    if (err) return []
-    return (data || []).map(a => ({
-      ...a,
-      grupo_nombre: a.grupos_alimentos?.nombre || 'Otro',
-    }))
-  }
-
-  return { loading, error, getAlimentos, clearCache, clasificarAlimento, searchAlimentos }
+  return { loading, error, getAlimentos, clasificarAlimento }
 }

@@ -6,6 +6,8 @@ const routes = [
   { path: '/login',    component: () => import('@/views/LoginView.vue'),    meta: { public: true } },
   { path: '/register', component: () => import('@/views/RegisterView.vue'), meta: { public: true } },
 
+  { path: '/restablecer', component: () => import('@/views/RestablecerView.vue'), meta: { public: true } },
+
   // ── Rutas PACIENTE ────────────────────────────────────────────────────────
   { path: '/perfil',   component: () => import('@/views/ProfileView.vue'),   meta: { requiresPaciente: true } },
   { path: '/semaforo', component: () => import('@/views/SemaforoView.vue'),  meta: { requiresPaciente: true } },

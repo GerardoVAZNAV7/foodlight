@@ -8,6 +8,15 @@ if (!url) throw new Error('Falta DATABASE_URL en backend/.env')
 const pool = crearPool(url)
 const carpeta = new URL('./migraciones/', import.meta.url)
 
+// Primero las cuentas, porque los perfiles apuntan a ellas. Según la configuración de src/auth.ts
+const auth = crearAuth({
+  database: pool, bd: pool, secret: 'solo-para-crear-las-tablas-de-cuentas', backendUrl: 'http://localhost', frontendUrl: 'http://localhost',
+  enviarCorreo: async () => {},
+})
+const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(auth.options)
+await runMigrations()
+console.log(`Cuentas: ${toBeCreated.length} tablas nuevas, ${toBeAdded.length} modificadas`)
+
 const cliente = await pool.connect()
 try {
   await cliente.query('CREATE TABLE IF NOT EXISTS migraciones (archivo text PRIMARY KEY, aplicada timestamptz NOT NULL DEFAULT now())')
@@ -29,12 +38,4 @@ try {
   cliente.release()
 }
 
-// Tablas de cuentas y sesiones, según la configuración de src/auth.ts
-const auth = crearAuth({
-  database: pool, secret: 'solo-para-crear-las-tablas-de-cuentas', backendUrl: 'http://localhost', frontendUrl: 'http://localhost',
-  enviarCorreo: async () => {},
-})
-const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(auth.options)
-await runMigrations()
-console.log(`Cuentas: ${toBeCreated.length} tablas nuevas, ${toBeAdded.length} modificadas`)
 await pool.end()

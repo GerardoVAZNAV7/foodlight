@@ -8,7 +8,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.106.2",
     "papaparse": "^5.4.1",
     "pinia": "^2.1.0",
     "vue": "^3.4.0",
