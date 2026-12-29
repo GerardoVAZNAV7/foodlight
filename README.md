@@ -4,54 +4,46 @@ App de guía nutricional personalizada con semáforo de alimentos.
 
 ---
 
-## 📂 Dónde poner tus archivos CSV
+## 📂 Carpetas
 
-Coloca los dos CSV en:
+- `frontend/`: la app en Vue 3. **Todavía usa Supabase**; se conectará al backend módulo por módulo.
+- `backend/`: API en Node con TypeScript, para PostgreSQL en Neon.
+- `sql-migrations/`: cambios hechos en la base anterior de Supabase.
 
-```
-foodlight/
-└── public/
-    └── data/
-        ├── alimentos.csv        ← tu archivo alimentos__2_.csv (renombrado)
-        └── grupos_alimentos.csv ← tu archivo grupos_alimentos.csv
-```
+## 🚀 Frontend
 
-> ⚠️ Renombra `alimentos__2_.csv` a simplemente `alimentos.csv`
-
----
-
-## 🚀 Cómo levantar el proyecto
+Copia `frontend/.env.example` como `frontend/.env` y llénalo (si ya tenías un `.env` en la raíz, muévelo ahí).
 
 ```bash
-cd foodlight
+cd frontend
 npm install
 npm run dev
 ```
 
-Abre en el navegador: http://localhost:5173
+Abre http://localhost:5173
 
----
+En Vercel, la opción **Root Directory** debe ser `frontend`.
 
-## 🏗️ Estructura del proyecto
+## 🔌 Backend
 
+Copia `backend/.env.example` como `backend/.env` y llénalo con los datos de Neon y Brevo.
+
+```bash
+cd backend
+npm install
+npm test             # no necesita Neon ni Brevo
+npm run db:migrar    # crea las tablas
+npm run db:cargar    # carga los alimentos, solo si no hay
+npm run dev          # http://localhost:3000/api/salud
 ```
-src/
-├── assets/global.css         → Variables CSS y estilos globales
-├── components/
-│   ├── NavBar.vue             → Barra superior con nombre y logout
-│   ├── BottomNav.vue          → Navegación inferior (tabs)
-│   └── StatusToast.vue        → Notificaciones de estado (heurística #1)
-├── composables/
-│   └── useFoodData.js         → Carga CSV y lógica de clasificación
-├── router/index.js            → Vue Router con guard de autenticación
-├── stores/userStore.js        → Pinia: auth + perfil en localStorage
-└── views/
-    ├── LoginView.vue          → Login simulado
-    ├── RegisterView.vue       → Alta de usuario (2 pasos)
-    ├── ProfileView.vue        → Datos personales + padecimientos
-    ├── SemaforoView.vue       → Semáforo de alimentos (✅ / ⚠️ / 🚫)
-    └── RecetasView.vue        → Boceto de recetas sugeridas
-```
+
+| Archivo | Qué hace |
+|---|---|
+| `src/semaforo.ts` | Color de alimentos y recetas según las reglas guardadas |
+| `src/nutricion.ts` | Calorías, peso y nutrientes por porción |
+| `src/alimentos.ts` | Catálogo con búsqueda y páginas |
+| `src/auth.ts`, `src/correo.ts` | Cuentas, sesión y confirmación de correo con Brevo |
+| `db/catalogo.ts` | Carga de alimentos y correcciones pendientes de validar |
 
 ---
 
@@ -67,24 +59,6 @@ src/
 
 ---
 
-## 🔮 Para producción (Supabase)
-
-Reemplaza `useFoodData.js` para consultar tu cliente Supabase:
-
-```js
-import { createClient } from '@supabase/supabase-js'
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-
-const { data } = await supabase
-  .from('alimentos')
-  .select('*, grupos_alimentos(nombre)')
-```
-
-El store de usuario también puede conectarse a `supabase.auth` reemplazando
-los métodos `login()`, `register()` y `logout()` del store.
-
----
-
 ## 🗃️ Lógica del semáforo
 
 | Condición | Rojo | Amarillo | Verde |
@@ -92,3 +66,6 @@ los métodos `login()`, `register()` y `logout()` del store.
 | Celiaquía | `contiene_gluten = TRUE` | — | Sin gluten |
 | Hipertensión | `sodio_mg > 400` | `sodio_mg 150–400` | `sodio_mg < 150` |
 | Diabetes | `IG > 70` o `azúcar > 15g` | `IG 55–70` o `azúcar 8–15g` | `IG < 55` |
+
+Si falta el dato que una regla necesita, el backend responde `sin_informacion` en lugar de verde.
+Estos límites y las correcciones de gluten debe validarlos un nutriólogo.
